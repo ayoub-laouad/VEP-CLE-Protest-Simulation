@@ -1,0 +1,570 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Chapitre 4 (numerotation finale, apres fusion) -- Modelisation des
+% forces de l'ordre -- la contribution du PFE.
+% Source unique : VEP-Police_BEN-Active/docs/01_modele_formel.md (S2-3)
+% et 03_ecarts_et_correctifs.md (S1-4). Toutes les equations, valeurs
+% de parametres et citations sont reprises telles quelles depuis ces
+% documents -- aucune n'est estimee.
+% ===================================================================
+
+Le chapitre~3 (section~\ref{sec:ea-police-decor}) a identifié la limite centrale du modèle
+VEP~: des forces de l'ordre sans dynamique interne, incapables de se
+tromper de cible ou de laisser transparaître un état émotionnel. Ce
+chapitre présente l'algorithme du policier construit pour lever cette
+limite. Il est organisé en suivant la structure même de l'agent~: un
+socle commun aux deux modes de fonctionnement du modèle
+(section~\ref{sec:mp-socle}), la dynamique émotionnelle propre à
+VEP-CLE (stress, colère, agressivité, section~\ref{sec:mp-emotions}),
+le mécanisme de seuil qui en fait
+une source potentielle de violence (section~\ref{sec:mp-derapage}), son
+extension vers la désescalade (section~\ref{sec:mp-desescalade}), la
+couche tactique de déclenchement d'intervention
+(section~\ref{sec:mp-declenchement}), et enfin quatre choix
+d'implémentation que l'article laisse ambigus et que ce travail a dû
+trancher (section~\ref{sec:mp-mecanismes}).
+
+\subsection{Vue d'ensemble de VEP-CLE}
+\label{sec:mp-vue-ensemble}
+
+Avant de détailler ce mécanisme, il est utile de présenter une vue
+d'ensemble des agents, des comportements et des paramètres concernés,
+pour que la construction qui suit se lise comme une réponse point par
+point aux éléments de sociologie du maintien de l'ordre recensés au
+chapitre~3 (tableau~\ref{tab:dissymetrie-litterature}), plutôt que
+comme une suite de définitions isolées. Le policier reçoit ici une
+architecture formellement comparable à celle du manifestant décrite au
+chapitre~3 (section~\ref{sec:ea-vep})~: un état émotionnel qui
+s'accumule et se dissipe, un trait de personnalité stable qui module ce
+dernier, et un seuil individuel au-delà duquel un comportement hors
+cadre devient possible (synthèse complète de cette symétrie en fin de
+chapitre, section~\ref{sec:mp-synthese-finale}).
+
+Comme pour le manifestant (chapitre~3, section~\ref{sec:ea-vep}), deux
+natures de paramètres reviennent tout au long de ce chapitre et du
+chapitre~5~: les \textbf{paramètres de simulation}, qui fixent le cadre
+expérimental sans encoder à eux seuls une hypothèse sur le comportement
+du policier (organisation en équipes, portées de perception, durée
+simulée), et les \textbf{paramètres de modélisation}, qui gouvernent
+directement ce comportement et dont chacun est justifié explicitement,
+soit par un ancrage dans la littérature, soit par un réglage empirique
+documenté comme tel, soit par une hypothèse de modélisation assumée en
+l'absence de source. Le tableau~\ref{tab:params-simulation-modelisation}
+en résume la répartition~; le détail exhaustif de chaque paramètre, sa
+valeur retenue et sa source figurent en annexe~A2.
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres de simulation et de modélisation du policier (détail exhaustif en annexe~A2)}
+\label{tab:params-simulation-modelisation}
+\begin{tabular}{p{2.3cm}p{5.3cm}p{5.3cm}}
+\toprule
+& \textbf{Paramètres de simulation} & \textbf{Paramètres de modélisation} \\
+\midrule
+Rôle &
+fixent le cadre expérimental sans encoder à eux seuls une hypothèse sur
+le comportement du policier &
+encodent une hypothèse sur le comportement individuel du policier,
+chacune justifiée explicitement \\[0.4em]
+Exemples (ce chapitre) &
+\path{VISION}, \path{DIST_ARREST}, taille d'une unité (3~policiers),
+ratio policiers-manifestants, durée simulée (socle commun,
+section~\ref{sec:mp-socle}) &
+$\sigma$, $\gamma$ et poids GAM $w_\sigma, w_\gamma, w_c$
+(section~\ref{sec:mp-emotions})~; seuil individuel de basculement
+$\theta_p$ et sa moyenne d'équipe $\bar\theta$
+(section~\ref{sec:mp-derapage})~; intensité de soulagement et seuil de
+désescalade (section~\ref{sec:mp-desescalade})~; conditions et délais
+de déclenchement A, B, C (section~\ref{sec:mp-declenchement}) \\[0.4em]
+Statut &
+hérités tels quels du modèle de référence, inchangés par
+VEP-CLE &
+propres à VEP-CLE, ou réglés au cours de son
+développement (section~\ref{sec:mp-mecanismes}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+C'est cette distinction qui structure la lecture du chapitre~5~: les
+paramètres de simulation y sont repris à l'identique du mode PR au mode
+PE pour permettre une comparaison directe entre les deux
+(section~\ref{sec:exp-h2}), tandis que les paramètres de modélisation,
+et en particulier $\bar\theta$, y sont précisément ceux que ce travail
+fait varier pour mesurer si un policier doté d'un état interne devient
+lui-même une source de violence.
+
+\subsection{Le socle commun aux deux modes}
+\label{sec:mp-socle}
+
+Le modèle compare systématiquement deux modes de fonctionnement de la
+police~: le \textbf{mode PR} (police réactive), fidèle au modèle de
+référence, dans lequel la police reste purement réactive, et le
+\textbf{mode PE} (police émotionnelle), objet de ce chapitre, qui lui
+superpose la dynamique émotionnelle décrite ci-après. Dans le code, ces
+deux modes correspondent aux valeurs du paramètre booléen
+\texttt{MODE\_BEN}~; le nom \emph{mode PE} est préféré ici en prose à
+\emph{mode BEN} pour éviter la confusion avec l'architecture BEN de
+GAMA elle-même (section~\ref{sec:ea-toolbox}). Les deux modes partagent la même organisation~: les
+policiers sont regroupés en \textbf{équipes}, qui agrègent les
+signalements de leurs membres et peuvent dépêcher une \textbf{unité
+d'arrestation}, un trio de policiers ciblant un manifestant unique.
+Chaque équipe se déploie en \textbf{cordon}, une ligne de policiers
+côte à côte~: cela leur donne une situation perceptive commune face à
+la foule, mais chaque policier garde son propre état émotionnel
+($\sigma$, $\gamma$, $\alpha$, section~\ref{sec:mp-emotions}), le
+cordon étant une formation spatiale et non une fusion des états
+internes. Chaque policier à moins de 0,5~m de la cible apporte une contribution
+de 1 par cycle~; l'arrestation aboutit à 15 contributions (5~secondes à
+trois hommes), ce qui est consistant
+avec les observations en manifestation, après quoi la cible disparaît de la simulation.
+
+Deux garde-fous, repris de l'article, bornent la poursuite~: un
+policier abandonne s'il s'éloigne de plus de 20~m de sa position de
+formation, et l'unité se dissout dès que son membre le plus proche
+perd la cible de vue au-delà de 7~m. Cette distance de 7~m borne
+également la perception sociale dans tout le modèle (contagion,
+signalement, cône d'arrestation, chapitre~3 section~\ref{sec:ea-manifestant})~: elle
+dépasse largement la \emph{distance sociale} de 1,2 à 3,5~m décrite par
+\citet{Hall1971}, ce qui traduit un choix délibéré de l'article~: viser
+la portée de perception d'un attroupement plutôt que celle d'une
+interaction interindividuelle ordinaire. Enfin, la détection de la
+violence se fait par \textbf{l'acte}~: chaque coup porté signale
+l'agresseur à tous les policiers et manifestants situés à moins de
+7~m de la cible frappée, et cette mémoire est effacée à chaque
+cycle. Un manifestant dont l'état est violent mais qui n'a
+encore rien frappé reste invisible pour la police, une contrainte
+qui s'avère décisive pour les résultats du chapitre~5.
+
+C'est sur ce socle commun, inchangé par rapport à l'article, que le
+mode PE superpose une couche affective et décisionnelle propre au
+policier, résumée par la figure~\ref{fig:cycle-policier}. Chaque terme
+de ce cycle est défini au moment de sa première utilisation~: pression
+et signalement en section~\ref{sec:mp-emotions} ci-dessous, seuil
+$\theta_p$ et déclenchement hors cadre en
+section~\ref{sec:mp-derapage}, désescalade active en
+section~\ref{sec:mp-desescalade}. Le pseudo-code complet de ce cycle de
+décision figure en annexe~A1.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=1.05cm and 1.6cm,
+  box/.style={draw, rounded corners, align=center, minimum width=5.2cm, minimum height=0.9cm, fill=gray!8},
+  dec/.style={draw, diamond, aspect=2.4, align=center, minimum width=4.6cm, inner sep=2pt, fill=gray!15},
+  term/.style={draw, rounded corners, align=center, minimum width=4.6cm, minimum height=0.8cm, fill=gray!15},
+  arr/.style={-Latex, thick}
+]
+\node[box] (percep) {Perception\\\footnotesize violents signalés $V(t)$, pression $P(t)$, collègues en difficulté $A(t)$};
+\node[box, below=of percep] (emo) {Mise à jour émotionnelle\\\footnotesize $\sigma(t{+}1)$, $\gamma(t{+}1)$, $\alpha(t) = w_\sigma\sigma + w_\gamma\gamma + w_c(1-\text{consc.})$ \S\ref{sec:mp-emotions}};
+\node[dec, below=of emo] (seuil) {$\alpha(t) \geq \theta_p$~?\\\footnotesize \S\ref{sec:mp-derapage}};
+\node[term, below left=1.1cm and -0.3cm of seuil] (derapage) {Interpellation hors cadre\\\footnotesize (dérapage), report de cible possible};
+\node[term, below right=1.1cm and -0.3cm of seuil] (bdi) {Plan BDI sur ordre d'équipe\\\footnotesize tenir~/ protéger~/ revenir~/ replier};
+\node[term, below=1.65cm of bdi, xshift=-1.9cm] (apaisement) {Posture d'apaisement\\\footnotesize si désescalade active et $\alpha < 0{,}5\,\theta_p$ \S\ref{sec:mp-desescalade}};
+\draw[arr] (percep) -- (emo);
+\draw[arr] (emo) -- (seuil);
+\draw[arr] (seuil) -| node[above,pos=0.25,font=\footnotesize]{oui} (derapage);
+\draw[arr] (seuil) -| node[above,pos=0.25,font=\footnotesize]{non} (bdi);
+\draw[arr] (bdi.south) -| (apaisement.north);
+\end{tikzpicture}
+\caption{Cycle de décision du policier en mode PE : perception,
+dynamique émotionnelle, seuil individuel, puis déclenchement d'une
+interpellation hors cadre hiérarchique (dérapage) ou d'un plan BDI
+standard sur ordre de l'équipe, éventuellement enrichi de la posture
+d'apaisement. Dans les deux branches, l'interpellation elle-même est
+exécutée par un plan BDI~; seul le déclencheur diffère (seuil individuel
+franchi, ou ordre de l'équipe). La posture d'apaisement ne peut
+succéder qu'au plan BDI sur ordre d'équipe~: elle exige $\alpha <
+0{,}5\,\theta_p$, une condition incompatible avec le déclenchement d'un
+dérapage ($\alpha \geq \theta_p$), ce qui explique que la flèche
+correspondante ne parte que de cette branche.}
+\label{fig:cycle-policier}
+\end{figure}
+
+\subsection{Dynamique émotionnelle du policier}
+\label{sec:mp-emotions}
+
+Symétriquement au manifestant, dont l'état émotionnel gouverne la
+transition vers la violence (chapitre~3, section~\ref{sec:ea-manifestant}), le policier
+en mode PE porte trois variables internes~: un stress $\sigma$, une
+colère $\gamma$, et une agressivité résultante $\alpha$, mises à jour
+à chaque cycle~:
+
+\begin{equation}
+\label{eq:sigma}
+\sigma(t{+}1) = \mathrm{clip}_{[0,1]}\big( \sigma(t) + K_\sigma \cdot V(t) + K_P \cdot P(t) - R_\sigma \cdot \sigma(t) \big)
+\end{equation}
+\begin{equation}
+\gamma(t{+}1) = \mathrm{clip}_{[0,1]}\big( \gamma(t) + K_\gamma \cdot A(t) - R_\gamma \cdot \gamma(t) \big)
+\end{equation}
+\begin{equation}
+\alpha(t) = w_\sigma \cdot \sigma(t) + w_\gamma \cdot \gamma(t) + w_c \cdot (1 - \text{conscienciosité})
+\end{equation}
+
+où $V(t)$ est le nombre de manifestants en état violent situés dans le
+rayon de perception du policier (7~m). Cette perception est directe et
+immédiate~: elle diffère du mécanisme de \emph{signalement} qui
+alimente le dispatch d'une unité d'arrestation (section~\ref{sec:mp-socle}),
+purgé à chaque cycle par l'équipe et donc impropre à représenter la
+tension ressentie en continu par le policier lui-même. $P(t)$ est le
+nombre de manifestants présents à moins de 2~m du policier lui-même
+(et non de l'équipe ou de la ligne de policiers dans son ensemble),
+plafonné à 10\footnote{Ce $P(t)$, comptage perçu par le policier, est sans
+rapport avec le $P$ du chapitre~3 (probabilité d'arrestation perçue par
+le manifestant), notation partagée par l'article de référence entre
+les deux types d'agents, conservée ici pour rester fidèle au texte
+source, et distinguée par son argument $(t)$.}, et $A(t)$ le nombre de
+collègues en difficulté (engagés dans une
+intervention dont la cible reste hors d'atteinte). La formule de
+$\alpha$ reprend directement la structure du \emph{General Aggression
+Model} d'\citet{AndersonBushman2002}, présenté en détail au chapitre~3
+(section~\ref{sec:ea-toolbox})~: une combinaison pondérée de l'état émotionnel courant
+et d'un trait de personnalité stable, ici la dimension
+\emph{conscientiousness} du modèle OCEAN~: à état émotionnel égal, un
+policier peu consciencieux a une agressivité $\alpha$ plus élevée, donc
+une probabilité plus grande de franchir son seuil individuel $\theta_p$
+(défini formellement en~\S\ref{sec:mp-derapage})~: c'est l'agressivité
+résultante $\alpha$, et non directement le déclenchement du dérapage,
+que la conscienciosité affecte~; ce déclenchement reste conditionné au
+tirage aléatoire de $\theta_p$ propre à chaque policier. Le
+tableau~\ref{tab:params-ben} donne les valeurs retenues~; l'ensemble des
+paramètres du modèle et leurs réglages complets sont réunis en
+annexe~A2.
+
+\begin{table}[htbp]
+\centering
+\caption{Paramètres de la dynamique émotionnelle du policier}
+\label{tab:params-ben}
+\begin{tabular}{lll}
+\toprule
+\textbf{Paramètre} & \textbf{Signification} & \textbf{Valeur} \\
+\midrule
+$K_\sigma$ & gain de stress par manifestant violent perçu & $0{,}01$ \\
+$K_P$ & gain de stress par pression de foule \citep{Feld1970} & $2{,}5 \times 10^{-3}$ \\
+$K_\gamma$ & gain de colère par collègue en difficulté & $5 \times 10^{-3}$ \\
+$R_\sigma$, $R_\gamma$ & décroissances de $\sigma$ et $\gamma$ & $0{,}015$ \\
+$w_\sigma$, $w_\gamma$, $w_c$ & poids GAM de $\alpha$ (émotions / disposition) & $0{,}4$~/~$0{,}4$~/~$0{,}2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Deux choix de paramétrage sont détaillés ci-dessous.
+Premièrement, la pondération $w_\sigma = w_\gamma = 0{,}4$, $w_c = 0{,}2$
+du \textit{General Aggression Model} est un réglage propre à ce
+travail, fixé par jugement au moment de la conception du modèle~: le
+GAM ne fournit pas de valeurs numériques pour ces poids, seulement leur
+structure. Ces poids ont ensuite été contrôlés empiriquement au fil du
+développement~: $K_P$ et $K_\gamma$ ci-dessous ont par exemple été
+réajustés à plusieurs reprises après observation des journaux de
+simulation, de façon à ce qu'aucun terme de l'équation ne sature ni ne
+s'annule. Ce contrôle empirique n'a en revanche pas été repris au
+chapitre~5 sous la forme d'une grille de calibration systématique,
+faute de critère quantitatif externe auquel comparer les résultats.
+Deuxièmement, le terme $K_P \cdot P(t)$ de l'Equation~\ref{eq:sigma} est
+\textbf{indispensable}~: en nasse, une foule strictement calme peut
+presser physiquement le cordon pendant des heures sans qu'aucun
+manifestant ne soit perçu comme violent ($V(t) = 0$). Sans ce terme,
+$\sigma$ resterait nul et aucun policier n'atteindrait jamais son
+seuil, quelle que soit la durée de la simulation~: la seule
+perception de violence ne suffit pas à rendre compte de la tension
+vécue par un cordon de police, ce que confirme la littérature sur la
+pression de foule \citep{Feld1970}.
+
+$K_P$ et $K_\gamma$ ont par ailleurs été relevés au cours du
+développement (de $8 \times 10^{-4}$ à $2{,}5 \times 10^{-3}$, et de
+$2 \times 10^{-3}$ à $5 \times 10^{-3}$)~: les premiers tests de
+validation montraient un $\sigma$ qui restait artificiellement bas
+parce qu'il se nourrissait d'une liste de violents signalés purgée à
+chaque cycle par l'équipe (section~\ref{sec:mp-socle}) plutôt que de la
+perception directe de l'agent~; une fois ce défaut corrigé, les gains
+ont dû être réajustés en conséquence.
+
+Un principe méthodologique guide l'ensemble de ce chapitre~: tout choix
+de modélisation censé représenter un fait sociologique ou
+psychologique doit s'appuyer sur une référence explicite, faute de
+quoi il doit être assumé comme une simple hypothèse de modélisation.
+Le mécanisme de décharge post-intervention qui suit en est un exemple~:
+aucune source en sociologie ou en psychologie des forces de l'ordre
+n'a été trouvée pour soutenir spécifiquement l'idée qu'agir soulage un
+policier. Ce mécanisme vient du développement du modèle (version~16),
+ajouté après observation des journaux de simulation qui montraient une
+part excessive de policiers saturant leur seuil $\theta_p$ en continu.
+Il est donc assumé explicitement comme une hypothèse de modélisation
+propre à ce PFE, et non comme un fait sociologique établi (cohérent
+avec l'annexe~A2)~: après toute intervention
+réussie, $\sigma$ et $\gamma$ sont divisés par deux, ce qui traduit
+l'hypothèse qu'un policier venant d'agir est
+momentanément soulagé, indépendamment de tout mécanisme de désescalade
+(section~\ref{sec:mp-desescalade}).
+
+\subsection{Seuil individuel et interpellation hors cadre}
+\label{sec:mp-derapage}
+
+Chaque policier tire, à sa création, un seuil individuel
+$\theta_p \sim \mathcal{N}(\bar\theta, 0{,}15)$, tronqué à $[0,1]$, où
+$\bar\theta$ est la moyenne d'équipe~: c'est ce paramètre que le
+chapitre~5 fait varier systématiquement pour mesurer l'effet de la
+réactivité policière sur la violence. Dès que
+$\alpha(t) \geq \theta_p$, deux conséquences se déclenchent~:
+
+\begin{enumerate}
+\item \textbf{Déclenchement hors cadre}~: dès qu'au moins un policier
+disponible de l'équipe atteint son seuil individuel
+($\alpha \geq \theta_p$), l'équipe déclenche une interpellation sans
+attendre l'ordre hiérarchique. Ce déclenchement lui-même est
+déterministe~; seul le tirage initial de $\theta_p$, à la création de
+chaque policier, comporte une part aléatoire. Il reste limité à un
+dérapage par équipe toutes les 5~minutes, ce qui traduit directement
+l'observation de \citet{Nassauer2019}~: le dérapage policier est un
+événement exceptionnel, pas une routine.
+\item \textbf{Report de cible}~: le leader de l'unité (le policier
+d'agressivité maximale) ne vise alors plus le violent désigné par
+l'équipe, mais le manifestant le plus proche de lui, violent ou non~:
+une conséquence directe de la règle de déclenchement hors cadre qui
+précède, plutôt qu'un fait distinct nécessitant sa propre justification.
+Si ce dernier est pacifique, l'arrestation est comptabilisée comme
+\textbf{indue}.
+\end{enumerate}
+
+C'est ce second point qui ferme la boucle que le chapitre~3
+(section~\ref{sec:ea-nassauer}) laissait ouverte. Le code de l'article
+de référence implémente entièrement un événement \texttt{arrestation
+injuste observée}, associé à une émotion de colère chez les témoins,
+mais le désactive par un indicateur mis à
+\texttt{false} et une association émotion/événement laissée en
+commentaire. Ce travail \textbf{active ce mécanisme}, laissé inactif
+dans le code source~: une arrestation
+indue, observée par des manifestants pacifiques, déclenche chez eux de
+la colère, qui dégrade leur appréciation $L_p$ de la police
+(chapitre~3, section~\ref{sec:ea-manifestant})~: un manifestant qui
+perçoit la police plus négativement voit, par construction de
+l'équation de $L_p$, son propre seuil de basculement vers la
+violence abaissé. Ce mécanisme referme ainsi la boucle de rétroaction identifiée par
+\citet{Nassauer2019} et par l'ESIM \citep{ReicherStott}, déjà
+présentés au chapitre~3 (section~\ref{sec:ea-police-sciences-sociales}). \textbf{Dans ce modèle, la police devient une
+source endogène de violence}~: un dérapage individuel, initialement
+sans lien avec un manifestant réellement violent, peut engendrer par ce
+mécanisme la violence même qu'il visait à réprimer. C'est cette
+hypothèse, déjà annoncée dans la vue d'ensemble en tête de ce chapitre
+(section~\ref{sec:mp-vue-ensemble}), que le chapitre~5 met à l'épreuve
+en comparant directement le mode PE au mode PR (section~\ref{sec:exp-h2}). La
+figure~\ref{fig:boucle-causale} résume cette boucle causale, ainsi que
+le mécanisme de désescalade présenté à la section suivante.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  loopbox/.style={draw, rounded corners, align=center, fill=gray!8, text width=3.3cm, minimum height=1.3cm, font=\footnotesize, inner sep=3pt},
+  ctrbox/.style={draw, rounded corners, align=center, fill=gray!18, text width=3.2cm, minimum height=1.1cm, font=\footnotesize, inner sep=3pt},
+  loopedge/.style={-Latex, thick},
+  damp/.style={-Latex, thick, dashed}
+]
+\node[loopbox] (n0) at (0,4.4)    {État du policier~: stress $\sigma$, colère $\gamma$ (\S\ref{sec:mp-emotions})};
+\node[loopbox] (n1) at (5.4,2.2)  {Agressivité $\alpha$~: $\alpha(t) \geq \theta_p$~? (\S\ref{sec:mp-derapage})};
+\node[loopbox] (n2) at (5.4,-2.2) {Dérapage~: report de cible, arrestation indue};
+\node[loopbox] (n3) at (0,-4.4)   {Colère des témoins ($\mathit{EmN}$) et baisse de $L_p$ (ch.~3, \S\ref{sec:ea-manifestant})};
+\node[loopbox] (n4) at (-5.4,-2.2){Bascule vers la violence du manifestant};
+\node[loopbox] (n5) at (-5.4,2.2) {Violence perçue $V(t)$ par le policier};
+\node[ctrbox]  (des) at (0,0)     {Posture d'apaisement, si $\alpha < 0{,}5\cdot\theta_p$ (\S\ref{sec:mp-desescalade})};
+\draw[loopedge] (n0) -- (n1);
+\draw[loopedge] (n1) -- (n2);
+\draw[loopedge] (n2) -- (n3);
+\draw[loopedge] (n3) -- (n4);
+\draw[loopedge] (n4) -- (n5);
+\draw[loopedge] (n5) -- (n0);
+\draw[damp] (n1) -- (des);
+\draw[damp] (des) -- (n3);
+\end{tikzpicture}
+\caption{Boucle causale de la dynamique policière (contribution PFE)~: un dérapage engendre, par contagion émotionnelle, la violence même qu'il visait à réprimer (boucle renforçante, traits pleins, chapitre~5 section~\ref{sec:exp-h2}). La désescalade (traits pointillés) module cette dynamique sans l'annuler (chapitre~5, section~\ref{sec:exp-h3}).}
+\label{fig:boucle-causale}
+\end{figure}
+
+La figure~\ref{fig:screen-gama} illustre ce même mécanisme tel qu'il
+apparaît à l'écran pendant une exécution du modèle sous GAMA.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{gama/derapage_arrestation.png}
+\caption{Capture d'écran de la plateforme GAMA (mode PE) pendant un
+dérapage suivi d'une arrestation en cours. Policiers~: orange~=~en
+arrestation (croyance \texttt{b\_en\_arrestation}), magenta~=~seuil individuel de
+basculement franchi ($\alpha \geq \theta_p$) mais unité non encore
+engagée, bleu~=~état réactif standard. Manifestants~: points
+rouges~=~violents, points verts~=~en retraite (fuite locale), points
+noirs~=~calmes. Le cercle rouge délimite la cible de l'unité
+d'arrestation~; les petits cercles gris marquent les centres de secteur
+des équipes~; les blocs gris bordant la rue sont des façades~; le carré
+doré est un objet de mobilier urbain destructible.}
+\label{fig:screen-gama}
+\end{figure}
+
+\subsection{Extension~: désescalade et émotions positives}
+\label{sec:mp-desescalade}
+
+L'article de référence note explicitement qu'aucun événement ne
+déclenche d'émotion positive chez le manifestant, ce qui laisse le
+terme $\mathit{EmP}$ de l'équation d'appréciation $L_p$
+(chapitre~3, section~\ref{sec:ea-manifestant}) identiquement nul~: une fois dégradée,
+l'appréciation de la police ne peut plus jamais remonter. Nous introduisons
+alors deux événements qui alimentent $\mathit{EmP}$~:
+
+\begin{itemize}
+\item une \textbf{posture d'apaisement}~: un policier non engagé et peu
+agressif ($\alpha < 0{,}5\,\theta_p$) déclenche, chez les manifestants
+situés à moins de 7~m, un événement de soulagement, l'émotion associée
+à la disconfirmation d'une perspective négative redoutée dans le cadre
+théorique OCC déjà mobilisé pour le manifestant (chapitre~3,
+section~\ref{sec:ea-toolbox}), d'intensité
+$I_{\text{soulagement}} = 0{,}15$ sur la même échelle $[0,1]$ que les
+autres émotions du modèle~; cette intensité
+alimente $\mathit{EmP}$ exactement comme la peur ou la colère
+alimentent $\mathit{EmN}$~;
+\item un \textbf{désengagement}~: une unité d'arrestation qui se
+dissout sans arrestation, sous la conduite d'un leader peu agressif,
+déclenche ce même événement de soulagement (celui de la posture
+d'apaisement ci-dessus) dans son voisinage.
+\end{itemize}
+
+Le terme $\mathit{EmP} - \mathit{EmN}$ de l'équation de $L_p$ devient
+alors signé~: l'appréciation de la police peut remonter, une
+possibilité qui n'a pas été identifiée dans les modèles de simulation
+examinés dans le cadre de cette étude.
+
+La valeur $I_{\text{soulagement}} = 0{,}15$ retenue ci-dessus résulte
+d'un réglage empirique, documenté ici plutôt que passé sous silence~:
+$I_{\text{soulagement}}$ valait initialement $0{,}5$, une
+valeur symétrique aux autres émotions du modèle, mais ce réglage
+produisait un effet disproportionné~: $\mathit{EmP}$ dépassait alors
+systématiquement $\mathit{EmN} \approx 0{,}25$, $L_p$ repassait positif,
+et la désescalade supprimait entièrement la violence de la simulation
+au lieu de simplement la modérer. Ce comportement n'était pas un
+résultat mais un artefact du réglage initial. La valeur a donc été
+abaissée à $0{,}15$, de façon empirique et sans grille de calibration
+systématique (même limite que pour $K_P$ et $K_\gamma$,
+section~\ref{sec:mp-emotions}), pour que la
+désescalade \emph{modère} la dynamique de violence sans
+\emph{l'annuler}~; l'ampleur réelle de cet effet est mesurée au
+chapitre~5 (section~\ref{sec:exp-h3}).
+
+\subsection{Déclenchement et arrêt d'une intervention}
+\label{sec:mp-declenchement}
+
+Le mode PR, fidèle à \citet{Rosenberger2025}, dispatche une unité
+d'arrestation dès qu'un manifestant violent est signalé~: un dispatch strictement
+réactif. Le mode PE lui substitue une couche tactique à
+\textbf{hystérésis à deux seuils} sur la tension (la proportion de
+violents parmi les manifestants perçus par l'équipe), complétée par
+trois conditions ancrées dans la littérature du chapitre~3
+(tableau~\ref{tab:conditions-declenchement}).
+
+\begin{table}[htbp]
+\centering
+\caption{Conditions de déclenchement d'une intervention en mode PE}
+\label{tab:conditions-declenchement}
+\begin{tabular}{p{3.4cm}p{6.8cm}p{3.4cm}}
+\toprule
+\textbf{Condition} & \textbf{Définition} & \textbf{Source} \\
+\midrule
+A (vandalisation) & $\geq 2$ objets détruits vus par l'équipe & \citet{Nassauer2019} \\
+B (atteinte à un policier) & un violent à moins de 0,5~m d'un membre & \citet{DellaPortaReiter1998} \\
+C (masse critique) & tension $\geq 0{,}05$ & \citet{DellaPorta2013} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les conditions A et C doivent être vraies pendant un \textbf{délai
+hiérarchique} de 30~cycles, ce qui
+représente le temps que prendrait, dans une chaîne de commandement
+réelle, la remontée et la validation de l'information avant
+d'autoriser une intervention, tandis que B déclenche immédiatement une
+intervention. La sortie d'intervention se fait lorsque la tension
+retombe sous $0{,}02$, et un délai minimal de 50~cycles sépare deux
+ordres successifs, pour éviter une oscillation artificielle entre
+déclenchement et arrêt.
+
+\subsection{Des mécanismes d'implémentation non documentés}
+\label{sec:mp-mecanismes}
+
+La reproduction du modèle de référence a mis en évidence un écart
+substantiel entre les résultats annoncés et ceux obtenus par une
+implémentation qui suit pourtant fidèlement les équations publiées~:
+sept observables sur sept étaient mal reproduits par la version
+antérieure de ce PFE, dans des proportions allant d'un facteur~5 à une
+inversion complète du sens de l'effet (détail en annexe~A3).
+L'investigation, un audit code-à-code du dépôt de l'article au-delà
+de son seul texte, montre que cet écart n'est pas un problème de
+calibration, mais tient à \textbf{quatre choix d'implémentation que le
+texte de l'article laisse sous-déterminés ou contredit}. Plutôt que
+d'en arbitrer un pour chacun, ce travail les rend tous les quatre
+\textbf{paramétrables}~: chacun admet deux réglages possibles (deux
+\emph{modalités}), correspondant chacun à une interprétation différente
+du texte ou du code de l'article~; leur effet, mesuré au chapitre~5
+(section~\ref{sec:exp-flux-stock}), devient un résultat à part entière plutôt qu'un
+artefact de reproductibilité~: le tableau~\ref{tab:mecanismes} définit,
+pour chacun des quatre mécanismes, ce que recouvrent sa modalité~0 et sa
+modalité~1.
+
+\begin{table}[htbp]
+\centering
+\caption{Les quatre mécanismes rendus paramétrables}
+\label{tab:mecanismes}
+\begin{tabular}{p{2.6cm}p{5.0cm}p{5.0cm}}
+\toprule
+\textbf{Mécanisme} & \textbf{Modalité 0} & \textbf{Modalité 1 (défaut)} \\
+\midrule
+\texttt{id\_beta} (relais de contagion) &
+relais atténué~: le filtre $\chi \cdot \rho$ agit aussi comme
+coefficient d'atténuation ($\beta = 0$) &
+relais sans perte, $\beta = 1$, lecture littérale du texte
+(« intensité maximale des sources ») \\[0.4em]
+\texttt{id\_detection} (sémantique de détection) &
+détection sur l'\textbf{état} du manifestant (intention violente) &
+détection sur l'\textbf{acte}, un coup effectivement porté, seule
+sémantique implémentée dans le code de l'article \\[0.4em]
+\texttt{id\_perimetre} (périmètre émotionnel d'une arrestation) &
+seule la cible réelle se sent visée &
+cône de 90\textdegree{} / 7~m orienté vers la cible~: tout
+manifestant dans ce secteur se croit visé, comme dans le code de
+l'article \\[0.4em]
+\texttt{id\_kL} (constante de \emph{liking}) &
+$k_L = 8{,}5 \times 10^{-4}$, valeur du \textbf{texte} de l'article &
+$k_L = 1{,}7 \times 10^{-3}$, valeur effectivement utilisée par les
+dix fichiers d'expérience du \textbf{code} de l'article \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le cas de \texttt{id\_detection} illustre bien la nature de l'écart~:
+détecter la violence sur l'état plutôt que sur l'acte revient à
+signaler un manifestant avant même qu'il n'ait rien fait, ce qui
+raccourcit mécaniquement le temps où plusieurs agents sont violents
+\emph{en même temps}, exactement l'indicateur de pic de violence
+simultanée que l'article met en avant. Ce n'est donc pas un détail
+d'implémentation~: c'est un choix qui détermine si le modèle peut, ou
+non, reproduire son propre résultat central. Les quatre mécanismes du
+tableau~\ref{tab:mecanismes} partagent cette propriété, et c'est
+pourquoi ils sont traités ici comme des hypothèses de modélisation à
+part entière plutôt que comme des détails techniques relégués en
+annexe.
+
+\subsection{Synthèse~: un algorithme symétrique}
+\label{sec:mp-synthese-finale}
+
+L'algorithme présenté dans ce chapitre dote le policier d'une
+architecture formellement comparable à celle du manifestant décrite au
+chapitre~3~: un état émotionnel qui s'accumule et se dissipe
+($\sigma$, $\gamma$ contre $\mathit{EmN}$), un seuil individuel de
+basculement ($\theta_p$ contre $T_v \cdot f(L_p)$), et désormais un
+canal de réparation symétrique à la dégradation
+(section~\ref{sec:mp-desescalade}). Cette symétrie permet de comparer directement, dans le même
+cadre de simulation, une police purement réactive (mode PR) et une
+police dotée d'un état interne (mode PE), et de tester si cette
+dernière est effectivement, comme le suggère la boucle de
+rétroaction fermée en section~\ref{sec:mp-derapage}, une source
+endogène de violence. C'est l'objet du chapitre~5.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

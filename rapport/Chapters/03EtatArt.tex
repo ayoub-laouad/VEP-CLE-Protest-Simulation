@@ -1,0 +1,523 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Chapitre 3 -- Etat de l'art (fusion des anciens chapitres 3 et 4,
+% suite aux remarques des encadrants sur le sommaire : VEP et les
+% outils deviennent une sous-partie de l'etat de l'art, et la revue
+% est reorientee pour partager l'orientation de la problematique
+% (chapitre 1) plutot que d'etre une revue neutre.
+% Contenu source : anciens 03EtatArt.tex + 04OutilsModele.tex, deja
+% valide ; reorganise, recadre et complete d'un tableau de synthese.
+% Passe du 20/08/2026 (reunion des encadrants) : chaque sous-section
+% explicite desormais la chaine probleme -> travail existant -> limite
+% -> hypothese de modelisation -> traduction dans le modele, plutot que
+% de renvoyer cette traduction a la seule synthese finale ; VEP est
+% presente comme un modele parmi d'autres, justifie plutot que subi ;
+% commentaires \gb/\js/\al retires, corrections integrees au texte.
+% ===================================================================
+
+Ce chapitre couvre deux corpus complémentaires et un modèle de
+référence. Le problème qu'il pose est simple à énoncer~: la
+modélisation à base d'agents sait depuis vingt ans faire émerger de la
+violence de foule à partir de règles individuelles, mais, dans les
+travaux recensés ici, elle ne donne aux forces de l'ordre rien de plus
+qu'un rôle de paramètre extérieur, quand la sociologie du maintien de
+l'ordre et la psychologie
+des foules décrivent, de leur côté, une police qui participe activement
+à l'escalade. À notre connaissance, aucune des deux littératures ne
+comble seule cette dissymétrie~: la première a l'outillage
+computationnel mais pas l'observation, la seconde a l'observation mais
+pas l'outillage. La
+section~\ref{sec:ea-abm} détaille la première~: comment l'ABM traite le
+manifestant, et pourquoi son traitement de la police s'arrête à un
+paramètre statique. La section~\ref{sec:ea-police-sciences-sociales}
+détaille la seconde~: trois apports de la sociologie et de la
+psychologie sociale qui documentent un rôle actif de la police, et pour
+chacun, l'hypothèse de modélisation précise qui en est tirée pour ce
+PFE. La section~\ref{sec:ea-toolbox} présente l'architecture cognitive
+retenue pour porter ces hypothèses, et justifie les choix d'émotions
+faits pour le policier. La section~\ref{sec:ea-vep} décrit et justifie
+le choix du modèle de référence, VEP \citep{Rosenberger2025}, qui
+illustre lui-même cette dissymétrie au niveau de son implémentation, et
+détaille la symétrie visée entre manifestant et policier. La
+section~\ref{sec:ea-synthese} synthétise ces trois lectures et
+positionne la contribution du chapitre~4.
+
+\subsection{Modéliser la foule et la violence par agents}
+\label{sec:ea-abm}
+
+Comprendre comment une foule bascule dans la violence pose un problème
+que les approches globales, statistiques ou macroscopiques, expliquent
+mal~: la violence de foule n'est presque jamais une décision collective
+planifiée, mais un phénomène qui émerge de décisions individuelles
+prises dans l'instant, sur la base d'une perception locale et
+partielle de la situation. La modélisation à base d'agents
+(\emph{Agent-Based Modeling}, ABM) répond directement à ce problème~:
+un phénomène collectif n'y est pas décrit par une équation globale,
+mais résulte de l'exécution de règles de comportement individuelles,
+simples et locales, appliquées à une population d'agents en
+interaction. Cette approche permet d'observer, par la simulation,
+comment des régularités macroscopiques (ici des pics de violence, des
+vagues d'arrestations) peuvent émerger sans qu'aucun agent ne planifie
+ce résultat global. Le déplacement des agents dans l'espace, quant à
+lui, s'appuie généralement sur les règles de \citet{Reynolds1987}
+(\emph{boids})~: séparation, cohésion et alignement local, qui
+suffisent à produire des mouvements de foule réalistes sans modéliser
+explicitement chaque trajectoire.
+
+Le modèle de référence de ce courant, pour la violence civile, est
+celui d'\citet{Epstein2002}. Il répond à une question précise~: peut-on
+faire émerger une rébellion ouverte à partir d'une règle de décision
+individuelle minimale, sans coordination explicite entre agents~?
+Chaque agent manifestant y est caractérisé par un grief $G$, produit
+d'un sentiment d'injustice perçu et d'un déficit de légitimité perçu de
+l'autorité en place, par une aversion au risque $R$, propre à chaque
+individu, et par une estimation locale de la probabilité d'arrestation
+$P$, construite à partir du rapport entre le nombre de forces de
+l'ordre et le nombre de manifestants visibles dans son voisinage. Un
+agent bascule de l'état pacifique à l'état de rébellion ouverte lorsque
+son grief, pondéré par le risque perçu, dépasse un seuil fixe~: $G -
+R \cdot P > T$. La réponse d'Epstein à sa propre question est oui~: ce
+mécanisme minimal suffit à produire des vagues de rébellion réalistes.
+Mais cette réponse a une limite de modélisation qu'il faut nommer~: $P$,
+la seule variable par laquelle la police entre dans l'équation, est un
+comptage géométrique (des policiers dans le champ de vision), pas un
+comportement. La police n'y est jamais un agent qui perçoit, ressent ou
+décide~: c'est cette limite que ce PFE se propose de lever.
+
+Ce mécanisme, minimal mais expressif, est devenu la base conceptuelle
+de très nombreuses extensions. Le modèle VEP de \citet{Rosenberger2025},
+qui sert de point de départ à ce PFE (section~\ref{sec:ea-vep}), en
+reprend directement la structure~: la règle de transition du
+manifestant y reprend la forme $G - R \cdot P$ d'Epstein, enrichie
+d'une modulation par l'appréciation sociale perçue des forces de
+l'ordre par la foule. D'autres prolongements portent sur des aspects
+différents du même noyau~: la revue de \citet{Lemos2013} en recense
+un grand nombre et donne à voir la diversité des directions explorées.
+\citet{Doran2005} transpose le cadre à un conflit asymétrique entre
+insurgés et force en place. \citet{DaviesFryWilson2013}, calibré sur les
+émeutes de Londres de 2011, reste l'un des rares modèles de ce corpus
+confronté à des données réelles. \citet{Lemos2016} propose un mécanisme
+de retour de légitimité~: le grief $G$ n'y est plus une constante
+tirée une fois pour toutes, mais une variable qui évolue selon les
+actes de l'autorité perçus par l'agent, sans toutefois distinguer un
+acte légitime d'un acte illégitime, une piste que ce PFE identifie
+explicitement comme perspective d'extension (chapitre~1). Aucun de ces
+prolongements recensés par \citet{Lemos2013}, cependant, ne porte sur
+la dynamique interne du policier~: tous héritent, sur ce point précis,
+de la même simplification qu'Epstein, quel que soit par ailleurs
+l'aspect du modèle qu'ils enrichissent.
+
+Le premier des deux corpus annoncés en ouverture de chapitre est donc
+celui-ci~: le manifestant dispose, depuis plus de vingt ans, d'un cadre
+de modélisation riche et éprouvé, où grief, risque perçu et pression
+sociale interagissent pour produire une dynamique collective crédible.
+Rien d'équivalent n'existe, dans cette même tradition, pour le
+comportement des forces de l'ordre~: chez Epstein comme dans
+l'ensemble de ses descendants directs, la police se réduit à un
+paramètre externe (la probabilité d'arrestation $P$) plutôt qu'à un
+agent dont le comportement pourrait, lui aussi, évoluer au cours de la
+simulation. Le second corpus, présenté ci-dessous, part de ce manque
+précis.
+
+\subsection{La police comme acteur de l'escalade}
+\label{sec:ea-police-sciences-sociales}
+
+Combler la lacune qui vient d'être posée suppose de mobiliser une
+littérature différente, extérieure à la tradition ABM~: la sociologie
+du maintien de l'ordre et la psychologie sociale des foules. Les trois
+apports présentés ci-dessous ont en commun de traiter le comportement
+policier non comme un arrière-plan neutre mais comme une variable
+causale à part entière de la dynamique de violence. Pour chacun, le
+raisonnement suit le même schéma~: quel est le problème empirique
+étudié, quel phénomène ou mécanisme le travail identifie-t-il, quelle
+hypothèse de modélisation ce PFE en tire-t-il, et où cette hypothèse
+est-elle traduite dans le modèle.
+
+\subsubsection{Faits stylisés de Nassauer}
+\label{sec:ea-nassauer}
+
+Le problème que pose \citet{Nassauer2016,Nassauer2019} est celui de
+l'origine de la violence~: à partir d'une analyse fine d'enregistrements
+vidéo de manifestations réelles, elle cherche si la violence qui éclate
+dans une manifestation trahit une intention préexistante chez l'un des
+deux camps, ou si elle naît de la situation elle-même. Sa réponse est
+que la violence en manifestation est un phénomène \emph{situationnel}~:
+elle émerge de configurations d'interaction particulières (une perte de
+contrôle spatial, une rupture soudaine de la routine attendue par les
+deux parties, un malentendu sur les intentions de l'autre), plutôt que
+de l'exécution d'un plan. Cette lecture introduit la notion de
+\emph{boucle de causalité circulaire}~: les actes des manifestants
+influencent l'état de la police, dont les réactions influencent en
+retour l'état des manifestants, sans point de départ identifiable à la
+chaîne causale. L'hypothèse de modélisation que ce PFE retient de cette
+lecture est directe~: si la violence peut naître de la boucle
+elle-même plutôt que d'une intention initiale, alors un dérapage
+policier isolé, même sans intention agressive préalable du côté des
+manifestants, doit pouvoir suffire à amorcer la boucle. C'est cette
+hypothèse que la contribution du chapitre~4 traduit
+(section~\ref{sec:mp-derapage}) par une réaction en chaîne concrète et
+mesurable~: arrestation indue~$\to$~colère des témoins~$\to$~violence
+(mesurée au chapitre~5, section~\ref{sec:exp-h2}). C'est aussi cette
+boucle que le modèle VEP d'origine laisse ouverte, faute de dynamique
+interne du côté policier, et que la contribution du chapitre~4 se
+propose de compléter.
+
+\subsubsection{Doctrines de maintien de l'ordre}
+
+Le problème que posent \citet{DellaPortaReiter1998},
+\citet{DellaPorta2013} et \citet{FillieuleJobard2020} est différent~:
+au-delà de la situation ponctuelle qu'étudie Nassauer, qu'est-ce qui
+pousse une institution policière à choisir, de façon récurrente et
+prévisible, d'intervenir à tel moment plutôt qu'à tel autre~? Leur
+réponse est que ce choix est structuré par des doctrines de maintien de
+l'ordre, des styles d'intervention partagés au sein d'une institution,
+allant de l'escalade (intervention rapide, faible tolérance au
+désordre) à la désescalade (gestion négociée, tolérance plus élevée).
+\citet{DellaPortaReiter1998} et \citet{DellaPorta2013} identifient des
+facteurs déclencheurs récurrents, tels que l'atteinte portée à un
+policier ou l'atteinte d'une masse critique de manifestants engagés
+dans des actes de violence. \citet{FillieuleJobard2020} précisent ce
+cadre pour le cas français~: la technique du \emph{binôme}, qui
+consiste à extraire un individu ciblé de la foule, y est mobilisée pour
+multiplier les interpellations et les défèrements, alors qu'en
+Allemagne, en Suisse romande ou en Belgique la même technique
+s'inscrit dans une stratégie de désescalade visant une interpellation
+rapide qui évite la solidarisation de la foule avec l'interpellé.
+L'hypothèse de modélisation retenue ici est que le déclenchement d'une
+intervention policière ne doit pas être laissé implicite ou arbitraire,
+comme il l'est dans le modèle de référence, mais construit à partir de
+conditions observables et distinctes~: ces travaux fournissent une
+base empirique directement mobilisable pour définir les trois
+conditions de déclenchement A, B et C de l'intervention policière dans
+le modèle (chapitre~4, section~\ref{sec:mp-declenchement}).
+
+\subsubsection{Psychologie des foules~: le modèle ESIM}
+
+Le problème que pose l'\emph{Elaborated Social Identity Model} (ESIM),
+proposé par \citet{ReicherStott}, est encore différent~: pourquoi une
+intervention policière peut-elle produire l'effet inverse de celui
+recherché, c'est-à-dire radicaliser des manifestants au départ
+modérés~? Leur réponse s'appuie sur la psychologie sociale de
+l'identité~: une police qui traite l'ensemble d'une foule de façon
+indistinctement répressive, y compris les manifestants pacifiques, tend
+à modifier la perception qu'ont ces derniers de leur propre identité
+collective, et peut ainsi radicaliser des individus initialement
+modérés. L'hypothèse de modélisation qui en découle est qu'une
+intervention policière doit pouvoir se tromper de cible~: ce n'est
+qu'à cette condition que le mécanisme de radicalisation par répression
+indiscriminée peut apparaître dans une simulation. C'est cette
+hypothèse qui motive, dans le modèle proposé, l'introduction d'un
+risque explicite d'arrestation d'un manifestant passif (chapitre~4,
+section~\ref{sec:mp-derapage}).
+
+\subsection{Une architecture d'agent cognitive}
+\label{sec:ea-toolbox}
+
+Traduire ces trois hypothèses en un algorithme suppose une architecture
+d'agent capable de porter un état émotionnel évolutif, et pas seulement
+des règles de perception-action~: le problème n'est plus de décrire un
+comportement moyen, mais de représenter un état interne qui accumule,
+se propage et conditionne une décision. Le modèle VEP, comme l'ensemble
+des travaux de ce PFE, est implémenté sur \textbf{GAMA}, une plateforme
+open source de modélisation et de simulation multi-agents spatialement
+explicite, dotée de son propre langage de description de modèles,
+\textbf{GAML} \citep{Taillandier2019}. GAMA permet de définir des
+agents situés dans un environnement géométrique explicite (ici un
+espace 2D représentant une rue ou un couloir de manifestation) et
+propose nativement plusieurs architectures cognitives prêtes à
+l'emploi. C'est également sur GAMA que repose l'ensemble du code produit
+pendant ce stage (fichiers \texttt{.gaml}, voir annexe~A5).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.22\textwidth]{logos/logo-gama.png}
+\caption{Logo de la plateforme GAMA, utilisée pour l'ensemble des implémentations et simulations de ce PFE.}
+\label{fig:logo-gama}
+\end{figure}
+
+Le modèle VEP décrit les manifestants et les policiers selon
+l'architecture \textbf{BDI} (\emph{Belief-Desire-Intention}) proposée
+par \citet{Bratman1987}, dans laquelle le comportement d'un agent est
+gouverné par trois composantes~: ses croyances sur l'état du monde, ses
+désirs, et les intentions qu'il forme pour les satisfaire. Cette
+architecture, purement délibérative à l'origine, est étendue dans GAMA
+par \textbf{BEN} (\emph{Beliefs-Emotions-Norms}), qui lui ajoute une
+dimension affective et sociale~: les états des agents y deviennent des
+croyances (\emph{predicate}) au même titre que les faits perçus, et des
+émotions peuvent se propager d'un agent à l'autre par contagion
+émotionnelle \citep{Bourgais2020,Barsade2002}. À ces émotions s'ajoute,
+pour chaque agent, une personnalité stable empruntée au modèle
+\textbf{OCEAN} \citep{McCraeJohn1992}, qui décrit la personnalité selon
+cinq dimensions (\emph{Openness}, \emph{Conscientiousness},
+\emph{Extraversion}, \emph{Agreeableness}, \emph{Neuroticism}). Dans ce
+PFE, c'est principalement la dimension de \emph{conscientiousness} qui
+est mobilisée, comme terme dispositionnel de la formule d'agressivité
+du policier (chapitre~4, section~\ref{sec:mp-emotions})~: à état
+émotionnel égal, un agent peu consciencieux a une agressivité plus
+élevée qu'un agent consciencieux.
+
+Le manifestant, dans le modèle VEP d'origine, instancie cette
+architecture avec quatre émotions~: peur, peur confirmée, colère et
+tristesse (Tableau~1 de l'article de référence), qui dépendent à la
+fois de l'événement perçu et de l'état courant de l'agent, conformément
+à la théorie de l'évaluation cognitive des émotions
+\citep{OrtonyCloreCollins1988}, et se propagent d'un agent à l'autre
+par contagion. Formaliser la dynamique interne du policier, restée
+vide dans le modèle d'origine, ne consiste donc pas à inventer un
+nouveau cadre émotionnel, mais à choisir, dans un cadre déjà validé
+pour l'autre population d'agents, les émotions pertinentes pour un
+policier plutôt qu'un manifestant. Ce PFE retient le \emph{General
+Aggression Model} (GAM) d'\citet{AndersonBushman2002}, un cadre de
+psychologie sociale qui explique le comportement agressif comme le
+résultat d'un cycle en trois temps~: des facteurs de personne (un trait
+dispositionnel stable) et des facteurs de situation (un événement perçu)
+alimentent un \emph{état interne
+routinier} (excitation physiologique, cognitions hostiles, affect
+négatif), lequel est ensuite soumis à des processus d'\emph{évaluation
+et de décision} qui déterminent si la réponse comportementale sera, ou
+non, agressive. Le GAM est préféré à une reprise telle quelle du
+quadruplet peur/colère/tristesse du manifestant pour une raison
+précise~: il est construit spécifiquement autour du passage à l'acte
+agressif, qui est la question posée par ce PFE pour le policier
+(le manifestant, lui, bascule vers un état de violence défini
+directement par l'article de référence, sans que ce passage à l'acte
+soit l'objet théorique premier de son modèle émotionnel). Le GAM ne
+fournit pas de valeurs numériques~: c'est une structure qualitative,
+que chaque application doit instancier. C'est cette structure qui
+inspire directement la formule d'agressivité $\alpha$ du policier
+présentée au chapitre~4 (section~\ref{sec:mp-emotions}), construite
+comme une combinaison pondérée de variables émotionnelles (l'état
+interne) et d'un trait de personnalité dispositionnel (le facteur de
+personne du GAM).
+
+Deux émotions du policier retenues dans ce PFE, le stress et la
+colère, correspondent chacune à un facteur de situation distinct
+(respectivement la présence de violents perçus et la difficulté vécue
+par des collègues), sur le modèle des facteurs de situation du GAM. Une
+troisième, le \emph{soulagement} (\emph{relief}), est ajoutée~: le même
+cadre théorique \citep{OrtonyCloreCollins1988} qui fonde le profil
+émotionnel du manifestant le définit comme l'émotion associée à la
+disconfirmation d'une perspective négative redoutée. Cette émotion est
+absente du modèle VEP d'origine, où seuls la peur, la colère et la
+tristesse sont instanciées~; ce PFE la mobilise (chapitre~4,
+section~\ref{sec:mp-emotions}) pour outiller l'appréciation positive du
+policier, en symétrie avec la peur du manifestant plutôt que comme un
+ajout arbitraire. À l'inverse, la peur et la tristesse du manifestant
+ne sont pas reprises pour le policier~: la peur individuelle d'un
+policier en intervention collective, à la différence de celle d'un
+manifestant isolé face à une arrestation possible, n'est documentée par
+aucune des trois lectures de la section~\ref{sec:ea-police-sciences-sociales}
+comme un facteur déterminant du dérapage, et la tristesse n'a pas
+d'équivalent comportemental identifié côté policier dans ce cadre~;
+ces deux émotions restent donc, dans ce PFE, une simplification
+assumée plutôt qu'un résultat mobilisé de la littérature.
+
+\subsection{Le modèle de référence~: VEP}
+\label{sec:ea-vep}
+
+Le modèle VEP (\emph{Violence Emergence in Protests}) de
+\citet{Rosenberger2025} n'est pas le seul candidat possible comme base
+de ce PFE~: les modèles recensés en section~\ref{sec:ea-abm}
+(\citealp{Lemos2013,Doran2005,DaviesFryWilson2013,Lemos2016}) auraient
+tout aussi bien pu servir de point de départ. VEP est retenu pour trois
+raisons. D'abord, c'est le seul des modèles examinés qui reprend le
+noyau G-R-P d'Epstein tout en dotant le manifestant d'une architecture
+cognitive BDI/BEN complète (émotions, contagion, traits de
+personnalité), ce qui rend une extension symétrique côté policier
+directement possible sans changer d'architecture. Ensuite, VEP est
+implémenté sur GAMA, une plateforme mature et documentée
+(section~\ref{sec:ea-toolbox}), avec un code source public~; les
+quatre autres modèles cités ne rendent pas tous leur code aussi
+disponible, ni leur reproduction aussi directe. Enfin, l'accès aux auteurs de VEP,
+co-encadrants de ce PFE, permet un niveau de vérification du modèle de
+référence (chapitre~4, section~\ref{sec:mp-mecanismes}) qu'une
+extension d'un modèle publié sans lien avec l'équipe n'aurait pas
+permis. La limite de VEP est précisément celle que ce chapitre a posée
+depuis le début~: sa police reste, comme chez Epstein, un paramètre
+externe. C'est cette limite, plutôt que ses qualités, qui fait de VEP
+un point de départ pertinent~: un modèle déjà riche d'un côté et
+symétriquement vide de l'autre est le terrain le plus direct pour
+mesurer l'effet propre d'un ajout.
+
+VEP place les agents dans un environnement 2D dont le déplacement suit
+les trois règles locales de \citet{Reynolds1987} (séparation, cohésion,
+imitation), et propose deux scénarios géométriques distincts~: la
+\emph{nasse}, un couloir fermé sur les côtés par des barrages de
+policiers, et le \emph{défilé}, une rue principale ouverte, modélisée
+par un environnement torique, le long de laquelle la police tient des
+positions latérales.
+
+\subsubsection{Architecture générale du modèle}
+
+Le modèle distingue deux populations d'agents. Les
+\textbf{manifestants} se déplacent librement dans l'environnement selon
+les règles de \citet{Reynolds1987} et changent d'état selon le
+mécanisme décrit ci-dessous. Les \textbf{policiers} sont organisés en
+\textbf{équipes}, elles-mêmes capables de constituer des \textbf{unités
+d'arrestation} (des trios de policiers) envoyées au contact d'un
+manifestant perçu comme violent. C'est cette organisation en équipes et
+en unités d'arrestation, héritée du modèle d'origine, que la
+contribution du chapitre~4 vient doter d'une dynamique émotionnelle
+propre.
+
+\subsubsection{Le manifestant~: états, émotions et paramètres}
+\label{sec:ea-manifestant}
+
+Chaque manifestant se trouve, à tout instant, dans l'un de trois
+états~: \emph{pacifique}, \emph{violent}, ou \emph{retraite} (en
+fuite). Il est utile, à ce stade, de distinguer deux natures de
+paramètres qui reviendront tout au long des chapitres~4 et~5~: les
+\textbf{paramètres de modélisation}, qui gouvernent le comportement
+individuel d'un agent (le grief $G$, le seuil $T_v$, la constante de
+\emph{liking} $k_L$ en sont des exemples), et les \textbf{paramètres de
+simulation}, qui fixent le cadre expérimental dans lequel ces
+comportements s'expriment sans décrire directement un agent (le ratio
+entre nombre de manifestants et nombre de policiers, la durée simulée,
+le scénario géométrique nasse ou défilé en sont des exemples). Cette
+distinction sera reprise et détaillée pour le policier au
+chapitre~4 (tableau~\ref{tab:params-simulation-modelisation}).
+
+La transition de l'état pacifique vers l'état violent, décrite par
+l'Algorithme~1 de l'article de référence, reprend directement la
+structure du modèle d'Epstein présentée en
+section~\ref{sec:ea-abm}~: un manifestant bascule lorsque $G - R \cdot P
+> T_v \cdot f(L_p)$, où $T_v = 1{,}0$ est un seuil d'inhibition fixe,
+identique pour tous les agents dans la calibration de l'article, et où
+$f(L_p)$ module ce seuil en fonction de l'appréciation sociale perçue
+$L_p$, l'opinion que l'agent se fait des forces de l'ordre, dégradée
+par la présence de voisins déjà violents selon $f(x) = 1 - 0{,}5\,|x|$
+pour $x < 0$. C'est ce mécanisme qui introduit la \textbf{contagion}~:
+plus les voisins d'un manifestant sont violents, plus son appréciation
+sociale $L_p$ se dégrade, et plus son seuil de basculement effectif
+s'abaisse. Un point de calibration mérite d'être signalé ici~: dans les
+paramètres de l'article, la violence n'émerge pas d'un seuil d'attaque
+individuellement bas, mais presque exclusivement via cette dégradation
+de $L_p$~: la dynamique du modèle est donc intrinsèquement pilotée par
+la contagion, ce qui explique le pic de manifestants violents publié
+par l'article, compris entre 4~\% et 18~\% selon les conditions. Un
+second mécanisme gouverne la transition vers la retraite, cette fois en
+fonction de la peur accumulée par l'agent au regard d'un second seuil,
+$T_r = 0{,}7$.
+
+À chacun de ces trois états est associé, dans le Tableau~1 de l'article
+de référence, un profil émotionnel (peur, peur confirmée, colère,
+tristesse) qui dépend à la fois de l'événement perçu et de l'état
+courant de l'agent, conformément à la théorie de l'évaluation cognitive
+des émotions \citep{OrtonyCloreCollins1988}. Ce profil se propage d'un
+agent à l'autre par contagion émotionnelle, mécanisme déjà rendu
+possible par l'architecture BEN présentée en
+section~\ref{sec:ea-toolbox}. Le grief $G$, l'aversion au risque $R$ et
+un paramètre auxiliaire $N$ sont tirés aléatoirement pour chaque agent
+selon une loi uniforme $\mathcal{U}(0,1)$, et l'appréciation sociale
+$L_p$ évolue selon une constante de \emph{liking} $k_L$, annoncée à
+$8{,}5 \times 10^{-4}$ dans le texte de l'article, une valeur dont le
+chapitre~4 (section~\ref{sec:mp-mecanismes}) montre qu'elle diverge de
+celle effectivement employée dans le code de référence, et que ce PFE
+traite en conséquence comme un paramètre d'expérience plutôt que comme
+une constante fixée une fois pour toutes.
+
+\subsubsection{Les forces de l'ordre comme décor réactif}
+\label{sec:ea-police-decor}
+
+Dans le modèle VEP d'origine, les forces de l'ordre n'ont, à l'inverse
+des manifestants, aucune dynamique interne propre. Elles occupent des
+positions de barrage fixes, et se contentent de dispatcher une unité
+d'arrestation dès qu'un manifestant est perçu comme violent, cette
+unité arrêtant l'individu ciblé au contact, défini par une distance
+seuil de 0,5~m. Aucun état émotionnel (stress, colère, fatigue)
+n'influence ce comportement, et aucune unité d'arrestation ne peut,
+dans cette version d'origine, se tromper de cible~: seul un manifestant
+réellement violent peut être arrêté. \textbf{C'est très exactement
+cette passivité}, déjà identifiée au chapitre~1 comme la dissymétrie
+centrale du modèle, \textbf{que VEP-CLE se propose de
+lever au chapitre~4}, en dotant le policier d'une dynamique
+émotionnelle et décisionnelle symétrique à celle du manifestant qui
+vient d'être décrite. Cette symétrie n'est cependant pas une copie~:
+la peur du manifestant devient, côté policier, un couple stress/colère
+inspiré du GAM (section~\ref{sec:ea-toolbox}) plutôt qu'une réutilisation
+directe des mêmes variables, précisément parce que le problème posé
+n'est pas le même (le manifestant bascule vers la violence, le
+policier bascule vers un dérapage hors du cadre hiérarchique qui lui a
+été fixé). La doctrine de désescalade documentée en
+section~\ref{sec:ea-police-sciences-sociales}, absente à la fois du
+modèle d'Epstein et du modèle VEP, occupe la place symétrique de cette
+dissymétrie~: c'est un mécanisme qui, côté policier, module le passage
+à l'acte de la même façon que $L_p$ le module côté manifestant, et
+c'est à ce titre que ce PFE l'ajoute comme extension du modèle
+(chapitre~4, section~\ref{sec:mp-desescalade}).
+
+\subsection{Synthèse~: dissymétrie confirmée}
+\label{sec:ea-synthese}
+
+Les trois lectures qui précèdent convergent vers un même constat, résumé
+au tableau~\ref{tab:dissymetrie-litterature}. La tradition ABM
+(section~\ref{sec:ea-abm}), y compris les nombreuses extensions du
+modèle d'Epstein recensées par \citet{Lemos2013}, fournit un cadre de
+simulation riche pour le manifestant, mais réduit la police à un
+paramètre statique. La sociologie du maintien de l'ordre et la
+psychologie des foules (section~\ref{sec:ea-police-sciences-sociales})
+documentent précisément les ressorts (situationnels, doctrinaux,
+psychologiques) d'une police susceptible de devenir elle-même source de
+violence, mais sans les avoir formalisés sous une forme
+computationnelle.
+
+Trois éléments précis, tirés de ces lectures, sont modélisés dans
+VEP-CLE~: la boucle de causalité circulaire de
+\citet{Nassauer2019}, où un dérapage policier isolé peut engendrer la
+violence qu'il visait à réprimer, est formalisée par la réaction en
+chaîne arrestation indue~$\to$~colère des témoins~$\to$~violence
+(chapitre~4, section~\ref{sec:mp-derapage}, mesurée au chapitre~5,
+section~\ref{sec:exp-h2})~; les conditions de déclenchement de
+l'intervention policière décrites par
+\citet{DellaPortaReiter1998,DellaPorta2013} et par
+\citet{FillieuleJobard2020} sont formalisées par les trois conditions
+A, B, C du chapitre~4 (section~\ref{sec:mp-declenchement})~; et le
+risque de radicalisation par répression indiscriminée mis en évidence
+par l'ESIM \citep{ReicherStott} est formalisé par le mécanisme de
+report de cible du chapitre~4 (section~\ref{sec:mp-derapage}), qui peut
+conduire à l'arrestation d'un manifestant pacifique.
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Éléments de sociologie du maintien de l'ordre et de psychologie des foules, et leur degré de formalisation par les modèles computationnels examinés dans ce chapitre}
+\label{tab:dissymetrie-litterature}
+\begin{tabular}{p{3.4cm}p{3.1cm}p{3.1cm}p{3.1cm}}
+\toprule
+\textbf{Élément de sociologie} & \textbf{Epstein} & \textbf{VEP} & \textbf{VEP-CLE} \\
+\midrule
+Boucle de causalité circulaire \citep{Nassauer2019} &
+absente~: $P$ est un paramètre externe fixe &
+absente~: police sans dynamique interne &
+fermée~: arrestation indue $\to$ colère des témoins $\to$ violence (section~\ref{sec:mp-derapage}) \\[0.4em]
+Doctrine d'intervention (escalade ou désescalade) \citep{DellaPortaReiter1998,DellaPorta2013,FillieuleJobard2020} &
+absente &
+absente &
+partielle~: conditions de déclenchement A, B, C (section~\ref{sec:mp-declenchement}) \\[0.4em]
+Radicalisation par répression indiscriminée, ESIM \citep{ReicherStott} &
+absente &
+latente~: mécanisme d'arrestation indue implémenté dans le code source mais désactivé par défaut, sans lien avec un état policier &
+capturée~: report de cible en cas de dérapage (section~\ref{sec:mp-derapage}) \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+VEP-CLE, présenté au chapitre~4, consiste ainsi à
+traduire les apports des sciences humaines et sociales
+(section~\ref{sec:ea-police-sciences-sociales}) dans un modèle du
+policier fondé sur une approche cognitive, c'est-à-dire une
+représentation explicite des états mentaux du policier et de ses effets
+sur son comportement, intégrable au modèle VEP, symétrique à celui du
+manifestant, et directement comparable à ce dernier dans un même cadre
+de simulation. Le chapitre~4 commence par cette comparabilité~: avant
+de détailler le mécanisme, il présente une vue d'ensemble des
+comportements, agents, paramètres et émotions concernés, pour que la
+construction du modèle policier se lise comme une réponse point par
+point aux éléments listés ci-dessus, plutôt que comme une suite de
+définitions isolées.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

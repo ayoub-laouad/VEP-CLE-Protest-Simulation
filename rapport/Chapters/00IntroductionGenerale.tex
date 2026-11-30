@@ -1,0 +1,94 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Introduction generale (non numerotee). Redigee en dernier, une fois
+% les chapitres 1-6 stabilises. Ancrage chronologique sur CHANGELOG.md
+% du projet final (VEP-Police_BEN-Active).
+% ===================================================================
+
+Les manifestations peuvent connaître des épisodes de violence dont
+l'origine et l'ampleur sont difficiles à anticiper~: un cortège se
+disperse pacifiquement, un autre, dans des conditions apparemment
+comparables, dégénère. La modélisation à base d'agents
+(\textit{Agent-Based Modeling}, ABM) permet d'étudier ces dynamiques
+collectives sans les imposer a priori~: elle les fait émerger de règles
+de comportement individuelles, simples et locales, appliquées à une
+population d'agents en interaction \citep{Epstein2002}. Le modèle VEP
+(\textit{Violence Emergence in Protests}) de \citet{Rosenberger2025}
+prolonge cette tradition en dotant les manifestants d'une architecture
+cognitive riche (croyances, émotions, contagion, appréciation sociale
+de la police), mais laisse les forces de l'ordre dans un rôle purement
+réactif~: aucun état interne, aucune possibilité de se tromper de
+cible. La sociologie du maintien de l'ordre met pourtant en évidence le
+rôle actif des forces de l'ordre dans l'émergence de la violence~: pour
+\citet{Nassauer2019} comme pour l'ESIM \citep{ReicherStott}, un
+dérapage policier, même isolé, peut à lui seul déclencher une escalade
+qui n'aurait pas eu lieu autrement. C'est cette dissymétrie, développée
+au chapitre~1, que ce PFE se propose de lever en construisant
+\textbf{VEP-CLE}\footnote{VEP-CLE~: le modèle VEP étendu par un module
+\emph{Cognitive Law Enforcement}, qui dote le policier de l'architecture
+cognitive et affective jusqu'ici réservée au manifestant. Ce nom est
+utilisé dans la suite de ce mémoire pour désigner le modèle construit
+par ce PFE.}, un algorithme policier symétrique à celui du manifestant.
+
+Ce mémoire présente les travaux menés dans le cadre d'un stage de fin
+d'études de six mois (10~mars -- 28~août 2026), co-encadré par le GREYC
+(équipe MAD, Caen) et le LITIS (équipe MIND, Rouen), et visant à doter
+les forces de l'ordre d'une dynamique émotionnelle et décisionnelle
+active au sein du modèle VEP, afin d'étudier dans quelle mesure la
+police peut elle-même devenir une source de violence, plutôt que le
+seul régulateur que la littérature ABM lui prête implicitement.
+
+La trajectoire de ce travail n'a pas été linéaire, et le mentionner ici
+éclaire l'organisation du mémoire. Une première réimplémentation du
+modèle VEP, conduite entre mars et juillet 2026, a abouti à une version
+fonctionnelle (\texttt{v19}, 21~juillet) qui suivait fidèlement les
+équations publiées, mais dont les résultats s'écartaient nettement de
+ceux de l'article~: sur les sept indicateurs clés que l'article publie
+pour caractériser l'émergence de violence, aucun n'était correctement
+retrouvé, et certains évoluaient même en sens inverse. L'audit qui a
+suivi fin juillet a montré que cet écart ne relevait pas d'une erreur
+de calibration, mais de quatre choix d'implémentation que le texte de
+l'article laisse sous-déterminés ou contredit, détaillés au chapitre~4.
+Plutôt que de les corriger silencieusement, ce travail les a rendus
+paramétrables et a mesuré leur effet~: un problème de reproductibilité
+est ainsi devenu un résultat à part entière (chapitre~5), et le modèle
+a été entièrement reconstruit en août 2026 sur cette base assainie,
+intégrant au passage la contribution propre du stage~: la dynamique
+policière présentée au chapitre~4. La figure~\ref{fig:gantt} retrace le
+planning prévisionnel des huit phases du stage, de la prise en main de
+VEP et de GAMA en mars à la soutenance en septembre.
+
+\begin{sidewaysfigure}
+\centering
+\includegraphics[width=0.92\textheight]{logos/gantt-planning.png}
+\caption{Planning prévisionnel du stage (10~mars -- 28~août 2026), par phase et par semaine.}
+\label{fig:gantt}
+\end{sidewaysfigure}
+
+Ce mémoire est organisé de la façon suivante. Le chapitre~1 présente le
+contexte, la problématique (la dissymétrie entre un manifestant
+richement modélisé et une police purement réactive), ainsi que les
+objectifs et contributions du stage. Le chapitre~2 introduit les
+laboratoires d'accueil, le GREYC et le LITIS, et le cadre de
+co-encadrement dans lequel ce travail s'inscrit. Le chapitre~3 dresse
+l'état de l'art~: il montre, par la littérature, que la tradition ABM
+d'une part et la sociologie du maintien de l'ordre d'autre part
+traitent chacune un seul des deux camps comme un acteur actif, et
+présente le modèle VEP qui sert de point de départ. Le chapitre~4
+détaille la contribution~: un algorithme du policier, symétrique à
+celui du manifestant, doté d'un stress, d'une colère, d'une agressivité
+et d'un seuil individuel de basculement (le niveau d'agressivité
+au-delà duquel il peut déclencher une interpellation hors cadre, un
+dérapage). Le chapitre~5 évalue cette contribution sur 600~simulations~:
+il vérifie d'abord que le modèle reste cohérent avec le comportement du
+modèle de référence, avant d'établir les résultats propres à ce
+travail, dont une comparaison directe entre police réactive et police
+émotionnelle et une courbe de violence en U qui fait apparaître un
+minimum de violence pour une réactivité policière intermédiaire. Le
+chapitre~6 conclut, déclare les limites de ce travail et ouvre des
+perspectives.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

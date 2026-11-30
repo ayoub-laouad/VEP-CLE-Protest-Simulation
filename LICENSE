@@ -1,0 +1,27 @@
+GNU GENERAL PUBLIC LICENSE, Version 3
+=====================================
+
+Copyright (C) 2026 Ayoub Laouad
+Encadrement : Gregory Bonnet (GREYC / MAD, Universite de Caen Normandie)
+              Julien Saunier (LITIS / MIND, INSA Rouen Normandie)
+
+Ce programme est un logiciel libre : vous pouvez le redistribuer et/ou le
+modifier selon les termes de la GNU General Public License telle que
+publiee par la Free Software Foundation, soit la version 3 de la Licence,
+soit (a votre choix) toute version ulterieure.
+
+Ce programme est distribue dans l'espoir qu'il sera utile, mais SANS AUCUNE
+GARANTIE ; sans meme la garantie implicite de QUALITE MARCHANDE ou
+d'ADEQUATION A UN USAGE PARTICULIER. Voir la GNU General Public License
+pour plus de details.
+
+Vous devriez avoir recu une copie de la GNU General Public License avec ce
+programme. Si ce n'est pas le cas, voir <https://www.gnu.org/licenses/>.
+
+---
+
+Ce projet derive du modele VEP publie par J. Rosenberger, N. Sabouret et
+J. Saunier (JFSMA 2025), dont le code source est disponible sous
+https://github.com/julien-rsbrg/ModelViolenceEmergenceInProtests
+Les parties reprises ou adaptees de ce modele restent soumises a la licence
+de leur depot d'origine ; le present depot en conserve la mention.

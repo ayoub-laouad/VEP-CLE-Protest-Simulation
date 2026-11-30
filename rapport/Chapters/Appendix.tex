@@ -1,0 +1,576 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% Les 4 lignes suivantes assurent une numerotation correcte dans l'annexe -
+% NE PAS MODIFIER
+\renewcommand{\thesubsection}{A\arabic{subsection}}
+\renewcommand{\thetable}{A\arabic{subsection}.\arabic{table}}
+\counterwithin{table}{subsection}
+\counterwithin{figure}{subsection}
+%--------------------------------------------------------------
+% Le compteur subsection n'est pas remis a zero automatiquement en
+% entrant dans les annexes (il poursuit celui du dernier chapitre) :
+% on le reinitialise explicitement pour que l'annexe reparte a A1.
+\setcounter{subsection}{0}
+
+\definecolor{codebg}{RGB}{247,247,247}
+
+\subsection{Pseudo-code des algorithmes}
+\label{sec:ann-pseudocode}
+
+Les deux algorithmes ci-dessous formalisent, en pseudo-code, la transition
+d'état du manifestant (modèle de référence, chapitre~3 section~\ref{sec:ea-manifestant}) et la
+dynamique du policier en mode PE (VEP-CLE, chapitre~4). Les notations
+reprennent celles du chapitre~4~: $\sigma$ (stress), $\gamma$ (colère),
+$\alpha$ (agressivité), $\theta_p$ (seuil individuel de basculement).
+
+\subsubsection{Algorithme du manifestant}
+
+\begin{minted}[bgcolor=codebg, breaklines, fontsize=\small, frame=single, linenos]{text}
+Entrees : etat(a), G(a), R(a), P(a), L_p(a), E(a), EmN(a)
+Sortie  : nouvel etat(a) dans {pacifique, violent, retraite}
+f(x) = 1 - 0,5*|x|  si x < 0,  sinon f(x) = 1        // modulation par L_p
+
+si etat(a) = pacifique :
+    si G(a) - R(a)*P(a) > Tv * f(L_p(a))  ET  E(a) > 0 :
+        etat(a) <- violent
+    sinon si EmN(a) > Tr  ET  NON B_retraiteTentee(a) :
+        etat(a) <- retraite
+
+sinon si etat(a) = violent :
+    si EmN(a) > Tr  ET  NON B_retraiteTentee(a) :
+        etat(a) <- retraite
+    sinon si B_arrestationProche(a)  ET
+            G(a) - R(a)*P(a) < 0,5 * Tv * f(L_p(a)) :
+        etat(a) <- pacifique
+
+sinon si etat(a) = retraite :
+    si G(a) - R(a)*P(a)*delta_encercle(a) > Tv * f(L_p(a))  ET  E(a) > 0 :
+        etat(a) <- violent
+    sinon si EmN(a) <= Tr :
+        etat(a) <- pacifique
+\end{minted}
+
+Avec $T_v = 1{,}0$, $T_r = 0{,}7$ (chapitre~3, section~\ref{sec:ea-manifestant}). Le terme
+$G(a) - R(a) \cdot P(a) > T_v \cdot f(L_p(a))$ n'est atteignable que si
+$L_p(a) \neq 0$~: sans dégradation préalable de l'appréciation de la
+police, la violence est structurellement impossible (propriété relevée
+dans \texttt{docs/01\_modele\_formel.md} du projet).
+
+\subsubsection{Algorithme du policier en mode PE}
+
+\enlargethispage{2\baselineskip}
+\begin{minted}[bgcolor=codebg, breaklines, fontsize=\small, frame=single, linenos]{text}
+// --- Reflexe individuel (chaque policier p, chaque cycle) ---
+V <- nb. manifestants violents percus a moins de VISION
+A <- nb. collegues en difficulte (intervention, cible hors de portee)
+P <- min(10, nb. manifestants a moins de DIST_PRESSION)
+
+sigma(p) <- clip[0,1]( sigma(p) + K_sigma*V + K_pression*P - R_sigma*sigma(p) )
+gamma(p) <- clip[0,1]( gamma(p) + K_gamma*A - R_gamma*gamma(p) )
+alpha(p) <- w_sigma*sigma(p) + w_gamma*gamma(p) + w_c*(1 - conscienciosite(p))
+
+si AVEC_DESESCALADE ET p non engage ET alpha(p) < 0,5*theta_p(p) :
+    p adopte une posture d'apaisement -> EmP aux manifestants a moins
+    de PORTEE_DESESCALADE (reflexe posture_apaisement)
+
+// --- Reflexe d'equipe (gerer_arrestations, chaque cycle) ---
+si NON MODE_BEN :
+    declenche <- (violents_detectes non vide)             // article : reactif pur
+sinon :
+    si NON en_intervention :
+        si (tension > SEUIL_HAUT ET dur_C >= DELAI_HIERARCHIQUE)
+           OU (cond_A ET dur_A >= DELAI_HIERARCHIQUE) OU cond_B :
+            en_intervention <- vrai                        // hysteresis, entree
+    sinon si tension < SEUIL_BAS :
+        en_intervention <- faux                            // hysteresis, sortie
+        dissoudre les unites actives
+
+    declenche <- en_intervention ET cooldown_ordre <= 0
+
+    // Derapage hors cadre hierarchique (Nassauer 2019)
+    si NON declenche ET cooldown_ordre <= 0 ET cooldown_derapage <= 0
+       ET il existe p disponible avec alpha(p) >= theta_p(p) :
+        declenche <- vrai
+        cooldown_derapage <- COOLDOWN_DERAPAGE
+
+si declenche :
+    trio <- les 3 policiers disponibles les plus proches de la cible visee
+    leader <- policier du trio d'agressivite alpha maximale
+
+    si MODE_BEN ET alpha(leader) >= theta_p(leader) :
+        cible <- manifestant le plus proche du leader (violent ou non)
+        indue <- (etat(cible) != violent)                  // report de cible
+    sinon :
+        cible <- violent designe le plus proche du secteur
+        indue <- faux
+
+    creer unite_arrestation(trio, cible, indue)
+\end{minted}
+
+Trois conditions de déclenchement (A~: vandalisation, seuil
+\texttt{N\_SEUIL\_OBJETS}~; B~: atteinte à un policier, distance
+\texttt{D\_CONTACT}~; C~: masse critique, seuil \texttt{RHO\_SEUIL}) et le
+mécanisme de dérapage sont détaillés au chapitre~4 (sections~\ref{sec:mp-declenchement} et~\ref{sec:mp-derapage}).
+Le code complet de ces deux réflexes figure à l'annexe~A5.
+
+\subsection{Tableau des paramètres et de leur réglage}
+\label{sec:ann-parametres}
+
+Les tableaux~\ref{tab:ann-param-manif} à~\ref{tab:ann-param-desescalade}
+reprennent l'ensemble des paramètres cités aux chapitres~3, 4 et~5, avec
+leur valeur retenue et leur source~: article de référence (texte ou code,
+quand les deux divergent), littérature tierce, ou réglage propre à ce
+PFE (réglage itératif de développement, sans protocole de calibration
+statistique~; discuté au chapitre~4, section~\ref{sec:mp-emotions}, et dans
+\texttt{docs/01\_modele\_formel.md} du projet).
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres du manifestant (socle article, chapitre~3 section~\ref{sec:ea-manifestant})}
+\label{tab:ann-param-manif}
+\begin{tabular}{p{2.7cm}p{2.5cm}p{5.3cm}p{3.1cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur retenue} & \textbf{Signification} & \textbf{Source} \\
+\midrule
+$T_v$ & $1{,}0$ & seuil d'inhibition de la violence & article \\
+$T_r$ & $0{,}7$ & seuil de résistance à fuir (retraite) & article \\
+$k_\varepsilon$ & $2{,}3$ & dissuasion perçue (formule d'Epstein) & \citet{Epstein2002} \\
+\path{VISION} & $7$~m & rayon de perception sociale & article \\
+\path{DIST_INTRUSION} & $1{,}2$~m & seuil d'incursion spatiale & \citet{Hall1971} \\
+\path{RATIO_INFERIORITE} & $3$ & seuil d'infériorité numérique $C/A$ & \citet{Nassauer2019} \\
+\path{RAYON_ENCERCLEMENT} & $7$~m & rayon de détection de l'encerclement & article (code) \\
+\path{DECAY_EMOTION} & $0{,}25$/cycle & décroissance des intensités émotionnelles & article \\
+$I_{\mathit{peur}}$, $I_{\mathit{trist.}}$, $I_{\mathit{col.}}$ & $0{,}5$ ; $1{,}0$ ; $1{,}0$ & intensités déclenchées, peur/tristesse/colère & article \\
+\path{SEUIL_CONTAGION} & $0{,}25$ & filtre de réception $\chi \cdot \rho$ & article \\
+$k_L$ & $1{,}7 \times 10^{-3}$ & vitesse d'érosion de $L_p$ & code (texte~: $8{,}5\times10^{-4}$) \\
+$\beta$ & $1{,}0$ & atténuation du relais de contagion & VEP-CLE (\path{id_beta}) \\
+\path{ENERGIE_MAX} & $300$ (5~min) & énergie de fuite/attaque & article \\
+\path{DIST_HIT} & $5$~m & portée de frappe d'un manifestant violent & code (\path{attack_dist}) \\
+vitesses & $0{,}7$ / $1{,}3$ / $1{,}3$ m/s & marche, charge, fuite & article ($v_0$ commun) \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres du socle policier, communs aux deux modes (chapitre~4 section~\ref{sec:mp-socle})}
+\label{tab:ann-param-socle}
+\begin{tabular}{p{2.7cm}p{2.5cm}p{5.3cm}p{3.1cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur retenue} & \textbf{Signification} & \textbf{Source} \\
+\midrule
+\path{DIST_ARREST} & $0{,}5$~m & distance de contribution à l'arrestation & article \\
+\path{RESIST_ARRESTATION} & $15$ & contributions requises ($5$~s $\times$ 3 policiers) & article \\
+\path{N_MIN_UNITE} & $3$ & policiers par unité d'arrestation & article \\
+\path{DIST_ABANDON_POSITION} & $20$~m & laisse d'abandon de poursuite & article, \path{P_dmax_my_position_team} \\
+\path{DIST_PERTE_CIBLE} & $7$~m & distance de dissolution de l'unité & article, \path{update_lose_target} \\
+\path{PORTEE_SIGNALEMENT} & $7$~m & rayon de diffusion d'un signalement & article \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres de la dynamique PE du policier (VEP-CLE, chapitre~4 section~\ref{sec:mp-emotions})}
+\label{tab:ann-param-ben}
+\begin{tabular}{p{2.7cm}p{2.5cm}p{5.3cm}p{3.1cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur retenue} & \textbf{Signification} & \textbf{Source} \\
+\midrule
+$K_\sigma$ & $0{,}01$ & gain de stress par manifestant violent perçu & réglage itératif de développement \\
+$K_{pression}$ & $2{,}5 \times 10^{-3}$ & gain de stress par manifestant au contact & \citet{Feld1970}, réglage itératif de développement \\
+$K_\gamma$ & $5 \times 10^{-3}$ & gain de colère par collègue en difficulté & réglage itératif de développement \\
+$R_\sigma$, $R_\gamma$ & $0{,}015$ & décroissances de $\sigma$ et $\gamma$ & réglage itératif de développement \\
+$w_\sigma$, $w_\gamma$, $w_c$ & $0{,}4$/$0{,}4$/$0{,}2$ & poids de l'agressivité $\alpha$ & \citet{AndersonBushman2002} \\
+$\bar\theta$ & $0{,}35$ ; $0{,}45$ ; $0{,}50$ ; $0{,}55$ ; $0{,}65$ & moyenne du seuil individuel de basculement & VEP-CLE (chapitre~5 section~\ref{sec:exp-contribution}) \\
+écart-type $\theta_p$ & $0{,}15$ & dispersion interindividuelle du seuil & VEP-CLE \\
+facteur de décharge & $0{,}5$ & réduction de $\sigma$, $\gamma$ après intervention & réglage de modélisation propre au PFE \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+Le facteur de décharge (réduction de moitié de $\sigma$ et $\gamma$ après
+intervention) n'est pas présenté comme une conséquence directe d'une
+observation empirique sur les forces de l'ordre~; il s'agit d'une
+hypothèse de modélisation qui devra être étudiée en sensibilité.
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres de la couche tactique -- déclenchement (chapitre~4 section~\ref{sec:mp-declenchement})}
+\label{tab:ann-param-tactique}
+\begin{tabular}{p{2.7cm}p{2.5cm}p{5.3cm}p{3.1cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur retenue} & \textbf{Signification} & \textbf{Source} \\
+\midrule
+\path{N_SEUIL_OBJETS} (A) & $2$ & objets détruits vus $\Rightarrow$ vandalisation & \citet{Nassauer2019}, ch.~5 \\
+\path{D_CONTACT} (B) & $0{,}5$~m & distance $\Rightarrow$ atteinte à un policier & \citet{DellaPortaReiter1998} \\
+\path{RHO_SEUIL} (C) & $0{,}05$ & tension $\Rightarrow$ masse critique & \citet{DellaPorta2013} \\
+\path{SEUIL_HAUT} / \path{SEUIL_BAS} & $0{,}05$ / $0{,}02$ & hystérésis d'entrée / de sortie & VEP-CLE \\
+\path{DELAI_HIERARCHIQUE} & $30$ cycles & délai avant déclenchement (A, C) & VEP-CLE \\
+\path{COOLDOWN_ORDRE} & $50$ cycles & délai minimal entre deux ordres & VEP-CLE \\
+\path{COOLDOWN_DERAPAGE} & $300$ cycles & fréquence maximale d'un dérapage par équipe & \citet{Nassauer2019}, exceptionnel \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+{\footnotesize
+\begin{table}[htbp]
+\centering
+\caption{Paramètres de la désescalade -- extension (chapitre~4 section~\ref{sec:mp-desescalade})}
+\label{tab:ann-param-desescalade}
+\begin{tabular}{p{2.7cm}p{2.5cm}p{5.3cm}p{3.1cm}}
+\toprule
+\textbf{Paramètre} & \textbf{Valeur retenue} & \textbf{Signification} & \textbf{Source} \\
+\midrule
+\path{SEUIL_ALPHA_DESESCALADE} & $0{,}5$ & fraction de $\theta_p$ sous laquelle le policier se désengage & VEP-CLE \\
+\path{INTENSITE_SOULAGEMENT} & $0{,}15$ & intensité de $\mathit{EmP}$ transmise & VEP-CLE (section~\ref{sec:mp-desescalade}) \\
+\path{PORTEE_DESESCALADE} & $7$~m & rayon d'effet de la posture d'apaisement & VEP-CLE \\
+\bottomrule
+\end{tabular}
+\end{table}
+}
+
+\subsection{Audit code-à-code exhaustif du modèle de référence}
+\label{sec:ann-audit}
+
+Cette annexe détaille l'audit code-à-code entre le dépôt \texttt{VEP\_2025}
+(\citealp{Rosenberger2025}) et une version antérieure de VEP-CLE
+(\texttt{v19}), résumé au chapitre~4 (section~\ref{sec:mp-mecanismes}, tableau~\ref{tab:mecanismes}). Elle en
+est la matière première, conservée ici pour ne pas alourdir le corps du
+texte, et provient de \texttt{docs/03\_ecarts\_et\_correctifs.md} du
+projet.
+
+\subsubsection{Le problème de départ~: sept observables sur sept}
+
+La version \texttt{v19} reproduisait fidèlement les équations de
+l'article mais manquait ou inversait les sept observables publiés par sa
+Figure~3 (tableau~\ref{tab:ann-observables}).
+
+\begin{table}[htbp]
+\centering
+\caption{Écart entre l'article et la version \texttt{v19} (229 simulations), avant audit}
+\label{tab:ann-observables}
+\begin{tabular}{p{5.2cm}p{3.2cm}p{3.2cm}p{2.4cm}}
+\toprule
+\textbf{Observable} & \textbf{Article} & \textbf{\texttt{v19}} & \textbf{Écart} \\
+\midrule
+ratio maximum de manifestants violents & 0,04 -- 0,18 & 0,005 -- 0,04 & $\times$5 à $\times$10 trop bas \\
+nombre d'arrestations & 0 -- 45 & 15 -- 57 & jamais nul \\
+effet de la contagion & décisif & marginal & absent \\
+nasse vs.\ défilé (violence) & nasse $>$ défilé & défilé $>$ nasse & inversé \\
+effet du ratio sur la violence & décroissant & croissant & inversé \\
+effet du ratio sur les arrestations (nasse) & décroissant & croissant & inversé \\
+effet du mobilier urbain & contradictoire selon le scénario & quasi nul & absent \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+L'écart n'était pas de calibration~: quatre mécanismes en rendent compte,
+tous présents dans le code de référence mais absents ou neutralisés en
+\texttt{v19} (chapitre~4, tableau~\ref{tab:mecanismes})~: la sémantique de la contagion
+émotionnelle (\texttt{id\_beta}), la détection de la violence par l'acte
+plutôt que par l'état (\texttt{id\_detection}), le périmètre émotionnel
+d'une arrestation (\texttt{id\_perimetre}), et les garde-fous de
+poursuite policière.
+
+\subsubsection{Écarts secondaires corrigés}
+
+Au-delà des quatre mécanismes principaux, dix écarts supplémentaires ont
+été identifiés et alignés sur les valeurs de l'article
+(tableau~\ref{tab:ann-secondaires}).
+
+\begin{table}[htbp]
+\centering
+\caption{Écarts secondaires entre l'article, la version \texttt{v19} et le choix retenu}
+\label{tab:ann-secondaires}
+\begin{tabular}{p{3.0cm}p{4.0cm}p{3.0cm}p{3.6cm}}
+\toprule
+\textbf{Point} & \textbf{Article} & \textbf{\texttt{v19}} & \textbf{Retenu ici} \\
+\midrule
+encerclement & 3 secteurs sur 4, rayon 7~m, policiers seuls & 4 directions cardinales, rayon 2,5~m, policiers ou murs & article \\
+infériorité numérique & ratio $> 3$ & ratio $> 2$ & article \\
+choix de la victime & objets et policiers dans la même liste d'utilité & objets d'abord, policier en dernier recours & article \\
+énergie de la fuite & déclarée, jamais appliquée (fuite gratuite) & $-0{,}5$/cycle & article \\
+violent sans énergie & reste violent, n'attaque plus & redevient pacifique & article \\
+ordonnancement & agents mélangés, puis équipes, puis unités & ordre de déclaration GAMA & article \\
+dénominateur du ratio & effectif vivant courant & effectif initial (200) & effectif vivant \\
+durée de simulation & texte~: 3~h / code~: 4~h & 4~h & 4~h (valeur du code) \\
+$k_L$ & texte~: $8{,}5\times10^{-4}$ / code~: $1{,}7\times10^{-3}$ & $8{,}5\times10^{-4}$ & les deux (facteur \texttt{id\_kL}) \\
+placement du mobilier & 5 positions fixes, nasse~: milieu du couloir & 8 positions aléatoires & article \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Bugs et code mort relevés dans \texttt{VEP\_2025}}
+
+Ces observations, sans lien direct avec la contribution, sont exploitées
+dans la discussion du chapitre~6~: le modèle de référence n'est pas un
+étalon parfait, ce qui légitime une étude de reproductibilité.
+
+\begin{enumerate}
+\item \texttt{metrics\_handler.ratio\_violent} est inversé
+(\texttt{common\_simulation.gaml}, l.~27)~: la formule codée compte les
+\emph{non}-violents. Les figures de l'article ont donc nécessairement été
+produites depuis les CSV bruts par agent, pas depuis cet indicateur.
+\item \texttt{set\_emotion\_decay} est très probablement un
+\emph{no-op} (\texttt{rioter.gaml}, l.~517--521)~: la boucle réaffecte la
+variable de boucle plutôt que d'écrire dans \texttt{emotion\_base}. Les
+émotions vivraient alors bien plus longtemps que les 4~secondes annoncées
+(point de discussion ouvert, à vérifier en exécutant le projet de
+référence).
+\item \texttt{check\_feeling\_target\_for\_arrest} peut accéder à un
+indice de liste hors bornes après la boucle de détection.
+\item \texttt{P\_arrest\_team\_n\_min\_members} n'est jamais initialisé
+dans les dix fichiers d'expérience fournis~: la garde correspondante est
+inopérante.
+\item le plan \texttt{retreat} du \texttt{police\_officer} est mort~:
+aucun \texttt{add\_desire(retreat)} n'existe côté police dans le projet.
+\item \texttt{pedestrian} (modèle de forces sociales complet) et
+\texttt{square\_world\_builder} ne sont jamais instanciés dans les
+expériences fournies.
+\end{enumerate}
+
+\subsection{Figures et résultats complémentaires}
+\label{sec:ann-figures-complementaires}
+
+\subsubsection{Sensibilité aux mécanismes d'implémentation}
+
+Les figures~\ref{fig:ann-sensibilite-grille} et~\ref{fig:ann-sensibilite-beta}
+complètent le chapitre~4 (section~\ref{sec:mp-mecanismes}) en testant directement, hors du
+protocole principal du chapitre~5, si les trois mécanismes d'implémentation
+identifiés par l'audit (sémantique de la contagion, vitesse d'érosion
+$k_L$, détection de la violence) déplacent les deux indicateurs de la
+Figure~3 de l'article, en mode police purement réactif et à ratio fixe
+(0,10). Elles sont issues de \texttt{scripts/figures\_sensibilite.py} du
+projet, exécuté sur 315~simulations (\texttt{resultats/sensibilite\_*.csv}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/sensibilite_grille.png}
+\caption{Sensibilité du ratio maximum de violents et du nombre d'arrestations aux trois mécanismes d'implémentation audités (315 simulations, mode PR, ratio 0,10).}
+\label{fig:ann-sensibilite-grille}
+\end{figure}
+
+Aucun des trois facteurs, pris isolément, ne déplace radicalement la
+médiane~: c'est leur composition qui distingue l'article de la
+\texttt{v19} (chapitre~4, section~\ref{sec:mp-mecanismes}). La sémantique de la contagion
+mérite un examen à part~: la figure~\ref{fig:ann-sensibilite-beta} en
+détaille l'effet sur les deux scénarios.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/sensibilite_beta.png}
+\caption{Effet de l'atténuation du relais de contagion ($\beta$) sur le ratio maximum de violents, les arrestations et l'appréciation moyenne de la police (315 simulations).}
+\label{fig:ann-sensibilite-beta}
+\end{figure}
+
+L'effet n'est ni linéaire ni uniforme entre scénarios~: $\beta = 0{,}5$
+maximise les arrestations en défilé sans maximiser la violence, et
+l'appréciation $L_p$ se dégrade le plus à $\beta = 0{,}5$ en nasse. La
+valeur retenue dans le protocole principal ($\beta = 1$, lecture littérale
+du texte de l'article) n'est donc pas le réglage qui produit
+mécaniquement le plus de violence~: c'est celui qui respecte la
+spécification textuelle, ce qui écarte un biais de sélection en faveur de
+la thèse de ce travail.
+
+\subsubsection{Campagne « ratio policiers-manifestants »}
+
+Le tableau~\ref{tab:ann-ratio-complet} complète le tableau~\ref{tab:ratio} du
+chapitre~5 (section~\ref{sec:exp-ratio}) avec trois indicateurs qui n'y figuraient pas~:
+objets détruits, manifestants devenus violents au moins une fois
+(mesure de flux) et appréciation moyenne de la police $L_p$, moyennés sur
+les 12~répétitions de chaque cellule (144~simulations,
+\texttt{resultats/figure3\_nasse.csv} et \texttt{figure3\_defile.csv} du
+projet).
+
+\begin{table}[htbp]
+\centering
+\caption{Campagne ratio policiers-manifestants~: indicateurs complémentaires (144 simulations)}
+\label{tab:ann-ratio-complet}
+\begin{tabular}{rrlrrr}
+\toprule
+\textbf{Ratio} & \textbf{Policiers} & \textbf{Scénario} & \makecell{\textbf{Objets}\\\textbf{détruits}} & \makecell{\textbf{Violents}\\\textbf{cumulés}} & \makecell{\textbf{$L_p$}\\\textbf{moyen}} \\
+\midrule
+0,05 & 10 & défilé & 40,5 & 75,3 & $-0{,}66$ \\
+0,05 & 10 & nasse  & 66,8 & 70,4 & $-0{,}66$ \\
+0,10 & 20 & défilé & 16,1 & 68,4 & $-0{,}71$ \\
+0,10 & 20 & nasse  & 67,4 & 72,3 & $-0{,}66$ \\
+0,15 & 30 & défilé & 12,9 & 75,8 & $-0{,}73$ \\
+0,15 & 30 & nasse  & 68,1 & 74,4 & $-0{,}69$ \\
+0,20 & 40 & défilé & 8,4  & 67,6 & $-0{,}72$ \\
+0,20 & 40 & nasse  & 56,3 & 67,6 & $-0{,}67$ \\
+0,24 & 48 & défilé & 11,3 & 68,2 & $-0{,}74$ \\
+0,24 & 48 & nasse  & 61,2 & 69,7 & $-0{,}66$ \\
+0,28 & 56 & défilé & 12,8 & 69,1 & $-0{,}75$ \\
+0,28 & 56 & nasse  & 60,5 & 68,5 & $-0{,}68$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le nombre de manifestants devenus violents au moins une fois
+(\texttt{nb\_violents\_cumul}) ne varie ni avec le ratio ni entre
+scénarios (67 à 76 sur toute la plage)~: c'est la conclusion du
+flux invariant déjà établie section~\ref{sec:exp-flux-stock} du
+chapitre~5, retrouvée ici sur une campagne indépendante. La destruction
+de mobilier, en revanche, s'effondre en défilé au-delà du ratio~0,10
+(de 40,5 à 8--13~objets) alors qu'elle reste globalement stable en nasse
+(56 à 68~objets), cohérent avec le mécanisme de visibilité du mobilier
+décrit au chapitre~3 (section~\ref{sec:ea-police-decor}).
+
+\subsection{Extraits du code GAML (\textit{species} clés)}
+\label{sec:ann-gaml}
+
+Les deux extraits ci-dessous, tirés de \texttt{models/VEP\_police.gaml}
+du projet, illustrent l'implémentation des équations du chapitre~4
+(section~\ref{sec:mp-emotions}) et du mécanisme de dérapage (section~\ref{sec:mp-derapage}). Les commentaires
+d'origine, y compris les notes de mise au point, sont conservés~: ils
+documentent des choix d'implémentation non triviaux (ordre des réflexes,
+protection contre les exceptions GAMA) qui ont eux-mêmes fait l'objet
+d'itérations au cours du stage.
+
+\subsubsection{\textit{Species} \texttt{policier}~: dynamique PE}
+
+\begin{minted}[bgcolor=codebg, breaklines, fontsize=\footnotesize, frame=single, linenos]{java}
+species policier schedules: [] skills: [moving] control: simple_bdi {
+
+    // ---- Dynamique emotionnelle (contribution PFE) --------------------
+    float sigma         <- 0.0;   // stress          (Feld 1970)
+    float gamma         <- 0.0;   // colere          (empathie collegiale)
+    float alpha_courant <- 0.0;   // agressivite recalculee chaque cycle
+    float theta_p       <- min(1.0, max(0.0, gauss(THETA_MEAN, THETA_ECART)));
+
+    float calculer_alpha {
+        return W_SIGMA * sigma + W_GAMMA * gamma + W_C * (1.0 - conscientiousness);
+    }
+
+    // =================================================================
+    //  REFLEXE -- dynamique emotionnelle (CONTRIBUTION PFE)
+    //   sigma(t+1) = clip( sigma + K_SIGMA*V + K_PRESSION*P - R_SIGMA*sigma )
+    //   gamma(t+1) = clip( gamma + K_GAMMA*A - R_GAMMA*gamma )
+    //   alpha      = W_SIGMA*sigma + W_GAMMA*gamma + W_C*(1 - conscienciosite)
+    // =================================================================
+    reflex dynamique_emotionnelle {
+        if not MODE_BEN {
+            sigma <- 0.0; gamma <- 0.0; alpha_courant <- 0.0;
+        } else {
+            //  V est lu sur la PERCEPTION du comportement violent, et non sur
+            //  la liste des signalements : celle-ci est purgee par l'equipe a
+            //  chaque cycle (fidelite a team.forget_violent_offenders).
+            int V <- length((manifestant at_distance VISION)
+                            where (each.etat_label = "violent"));
+            int A <- length((policier at_distance VISION) where (
+                        each != self and each.etat_label_p = "intervention"
+                        and each.cible_effective != nil and not dead(each.cible_effective)
+                        and (each distance_to each.cible_effective) > DIST_ARREST));
+            int P <- min(10, length(manifestant at_distance DIST_PRESSION));
+
+            sigma <- max([0.0, min([1.0, sigma + K_SIGMA * float(V)
+                                    + K_PRESSION * float(P) - R_SIGMA * sigma])]);
+            gamma <- max([0.0, min([1.0, gamma + K_GAMMA * float(A)
+                                    - R_GAMMA * gamma])]);
+            alpha_courant <- calculer_alpha();
+        }
+    }
+
+    // =================================================================
+    //  REFLEXE -- posture d'apaisement (EXTENSION PFE)
+    //  L'article note qu'aucun evenement ne declenche d'emotion positive.
+    //  Un policier peu agite, non engage et au contact de la foule adopte
+    //  une posture d'apaisement qui procure un SOULAGEMENT aux manifestants
+    //  proches (EmP > 0 dans l'equation de L). Reference : Reicher & Stott
+    //  (ESIM) -- la police facilitatrice desamorce l'identite conflictuelle.
+    // =================================================================
+    reflex posture_apaisement when: AVEC_DESESCALADE and MODE_BEN {
+        bool apaisant <- (unite_courante = nil)
+                         and (alpha_courant < SEUIL_ALPHA_DESESCALADE * theta_p);
+        if apaisant {
+            loop m over: (manifestant at_distance PORTEE_DESESCALADE) {
+                ask m { do emo_soulagement; }
+            }
+        }
+    }
+}
+\end{minted}
+
+\subsubsection{\textit{Species} \texttt{equipe}}
+
+\begin{minted}[bgcolor=codebg, breaklines, fontsize=\footnotesize, frame=single, linenos]{java}
+species equipe schedules: [] {
+
+    bool cond_A <- false;   // vandalisation observee      (Nassauer 2019, ch. 5)
+    bool cond_B <- false;   // atteinte a un policier      (Della Porta & Reiter 1998)
+    bool cond_C <- false;   // masse critique de violents  (Della Porta 2013)
+    int  dur_A <- 0; int dur_B <- 0; int dur_C <- 0;
+    bool en_intervention   <- false;
+    int  cooldown_ordre    <- 0;
+    int  cooldown_derapage <- 0;
+
+    reflex gerer_arrestations {
+        list<manifestant> violents <- violents_detectes();
+        list<manifestant> vus      <- manifestants_vus();
+        float tension <- empty(vus) ? 0.0
+                         : (float(length(violents)) / float(length(vus)));
+
+        cond_A <- length(objets_detruits_vus()) >= N_SEUIL_OBJETS;
+        cond_C <- tension >= RHO_SEUIL;
+        //  Les compteurs de duree sont DECREMENTES et non remis a zero : une
+        //  condition qui retombe un cycle isole ne doit pas annuler tout le
+        //  delai hierarchique deja ecoule (observe sans cela : 0 arrestation
+        //  en 510 cycles en nasse, la tension y fluctuant trop).
+        dur_A <- cond_A ? dur_A + 1 : max([0, dur_A - 2]);
+        dur_C <- cond_C ? dur_C + 1 : max([0, dur_C - 2]);
+
+        bool declenche <- false;
+        if not MODE_BEN {
+            declenche <- not empty(violents);                    // article : reactif pur
+        } else {
+            if not en_intervention {
+                if (tension > SEUIL_HAUT and dur_C >= DELAI_HIERARCHIQUE)
+                   or (cond_A and dur_A >= DELAI_HIERARCHIQUE) or cond_B {
+                    en_intervention <- true;
+                }
+            } else if tension < SEUIL_BAS {
+                en_intervention <- false;
+                loop u over: (unites_actives where (each != nil and not dead(each))) {
+                    ask u { do dissoudre(false); }
+                }
+            }
+            declenche <- en_intervention and cooldown_ordre <= 0;
+
+            //  Derapage hors cadre hierarchique (Nassauer 2019 ; ESIM) : un
+            //  policier dont l'agressivite depasse SON seuil individuel peut
+            //  declencher une interpellation sans ordre.
+            if not declenche and cooldown_ordre <= 0 and cooldown_derapage <= 0 {
+                bool agressif <- not empty(membres_actifs() where (
+                    each.unite_courante = nil and each.pret_a_intervenir
+                    and each.alpha_courant >= each.theta_p));
+                if agressif {
+                    declenche <- true;
+                    cooldown_derapage <- COOLDOWN_DERAPAGE;
+                }
+            }
+            if declenche { cooldown_ordre <- COOLDOWN_ORDRE; }
+        }
+        if declenche { do dispatcher(violents); }
+    }
+}
+\end{minted}
+
+Le dispatch complet (formation du trio, désignation du leader, report de
+cible en cas de dérapage) est omis ici par souci de longueur~: il est
+commenté en détail dans \texttt{models/VEP\_police.gaml} (action
+\texttt{dispatcher}), en particulier la protection contre les exceptions
+Java documentée au chapitre~5 (section~\ref{sec:exp-synthese-limites}) et la règle « jamais
+d'opérateur à lambda dans un ternaire » qui en découle.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

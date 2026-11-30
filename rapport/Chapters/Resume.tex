@@ -1,0 +1,48 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+Le modèle VEP, sur lequel s'appuie ce travail, dote le manifestant
+d'une architecture cognitive riche (croyances, émotions, contagion) là
+où le modèle fondateur d'Epstein (2002) reposait sur un simple seuil de
+ressentiment, mais réduit les forces de l'ordre à un agent réactif,
+sans état interne, ce qui empêche de représenter le rôle actif que la
+sociologie du maintien de l'ordre leur attribue dans l'émergence de la
+violence. Ce PFE construit, au sein du modèle VEP (Rosenberger, Sabouret
+\& Saunier, 2025), un modèle de policier (\textbf{VEP-CLE}) symétrique à
+celui du manifestant~: le stress, la colère et l'agressivité du policier
+évoluent selon un cadre existant en psychologie sociale, le
+\textit{General Aggression Model}, et un seuil individuel de
+basculement détermine s'il peut interpeller hors du cadre hiérarchique,
+au risque d'arrêter un manifestant pacifique.
+Cette arrestation indue, perçue par les témoins, referme une boucle de
+rétroaction~: la police devient alors une source possible de violence.
+Un audit du modèle de référence a mis au jour quatre choix d'implémentation non documentés
+par son article fondateur, traités ici comme des facteurs d'expérience
+plutôt que tranchés arbitrairement.
+
+VEP-CLE est évalué sur 600~simulations avec la plateforme GAMA.
+Après vérification de la cohérence avec le modèle de référence
+(effondrement de la violence sans contagion émotionnelle), l'évaluation
+établit trois résultats. Le flux (le nombre total d'agents devenus violents au
+moins une fois) et le stock (la part de la foule violente au pic)
+répondent à des facteurs distincts~: un modèle sans dynamique
+émotionnelle peut reproduire l'indicateur de stock (le pic) de
+l'article de référence, sans que le flux sous-jacent soit fidèle.
+La dynamique policière produit une courbe de
+violence en U~: un seuil de basculement trop bas fabrique de la
+violence par arrestations indues répétées, un seuil trop haut laisse
+la police abdiquer sa fonction de régulation~; la violence est minimale
+pour une réactivité intermédiaire ($\bar\theta \approx 0{,}50$). Un
+mécanisme additionnel de désescalade, où un policier calme apaise les
+manifestants à proximité, réduit enfin la violence de 10 à 16~\% sans
+jamais l'annuler. Il est important de noter que ces résultats, obtenus
+en simulation, ne constituent pas une validation empirique et ne
+doivent pas être lus comme une recommandation de doctrine policière.
+
+\par\vspace*{\fill} % Place les mots-cles en bas de page
+\textbf{\textit{Mots-clés :}} simulation multi-agents, émergence de la
+violence, maintien de l'ordre, modèle VEP, architecture BDI/BEN,
+General Aggression Model, GAMA
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

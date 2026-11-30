@@ -1,0 +1,115 @@
+\documentclass[french, a4paper, 12pt, twoside]{insea}
+
+% ===================================================================
+% Memoire de PFE -- Ayoub Laouad -- Master M2SI, INSEA Rabat
+% Sujet : Modelisation et simulation multi-agents de l'emergence de la
+% violence en manifestation : vers une dynamique active des forces de
+% l'ordre.
+% Encadrants : Gregory Bonnet (GREYC, equipe MAD) & Julien Saunier
+% (LITIS, equipe MIND) -- co-encadrement, federation NormaSTIC.
+% Base sur le template INSEA (based on the NHH master thesis template).
+% ===================================================================
+
+\date{Août 2026}
+\title{Modélisation et simulation multi-agents de l'émergence de la violence en manifestation : vers une dynamique active des forces de l'ordre}
+\author{LAOUAD Ayoub}
+\supervisor{BONNET Grégory (GREYC) \and SAUNIER Julien (LITIS) \and EL BAJTA Manal (INSEA)}
+\jury{[Membre du jury à compléter] \and [Membre du jury à compléter] \and [Membre du jury à compléter]}
+
+\graphicspath{{img/}{Images/}{../Images/}}
+\setbib{References}
+
+% ----- Document starts here -----
+\begin{document}
+
+\def\biblio{} % resets the biblio command, if not here a new reference list will be produced after every chapter
+
+\maketitle
+\restoregeometry % restores the margins after frontpage
+
+\pagenumbering{gobble} % suppress page numbering
+\thispagestyle{plain} % suppress header
+\clearpage\mbox{}\clearpage % add blank page
+
+\subfile{Chapters/Acknowledgements} % Dedicace + Remerciements
+
+\newpage
+\section*{Résumé}
+    \markboth{Résumé}{Résumé}
+    \addcontentsline{toc}{section}{Résumé}
+    \subfile{Chapters/Resume}
+
+\newpage
+\section*{Abstract}
+    \markboth{Abstract}{Abstract}
+    \addcontentsline{toc}{section}{Abstract}
+    \subfile{Chapters/Abstract}
+
+\newpage
+\section*{Liste des abréviations}
+    \markboth{Liste des abréviations}{Liste des abréviations}
+    \addcontentsline{toc}{section}{Liste des abréviations}
+    \subfile{Chapters/Abbreviations}
+
+\newpage
+\section*{Liste des notations}
+    \markboth{Liste des notations}{Liste des notations}
+    \addcontentsline{toc}{section}{Liste des notations}
+    \subfile{Chapters/Notations}
+
+\newpage
+\tableofcontents
+\listoffigures
+\listoftables
+\newpage
+
+\pagenumbering{arabic} % Starting arabic page numbering
+\setcounter{page}{1} % sets pagecounter to 1
+
+\section*{Introduction générale} % non numerotee, avant le chapitre 1
+    \markboth{Introduction générale}{Introduction générale}
+    \addcontentsline{toc}{section}{Introduction générale}
+    \subfile{Chapters/00IntroductionGenerale}
+\clearpage
+
+\section{Problématique}
+    \subfile{Chapters/01Problematique}
+\clearpage
+
+\section{Les laboratoires d'accueil}
+    \subfile{Chapters/02LaboratoiresAccueil}
+\clearpage
+
+\section{État de l'art}
+    \subfile{Chapters/03EtatArt}
+\clearpage
+
+\section{Modélisation des forces de l'ordre}
+    \subfile{Chapters/04Modelisation}
+\clearpage
+
+\section{Expérimentation et évaluation du modèle}
+    \subfile{Chapters/05Experimentation}
+\clearpage
+
+\section{Conclusion et perspectives}
+    \subfile{Chapters/06Conclusion}
+\clearpage
+
+\newpage
+{\setstretch{1.0} % linespacing for the references
+\addcontentsline{toc}{section}{\refname} % to change the name of the references in the TOC
+\bibliography{References.bib} % adds the references to the document
+}
+
+\newpage
+\renewcommand{\appendixpagename}{Annexes} % Heading of appendix
+\renewcommand{\appendixtocname}{Annexes} % name of appendix in TOC
+\appendixpage
+\addappheadtotoc
+
+\begin{appendices}
+    \subfile{Chapters/Appendix}
+\end{appendices}
+
+\end{document}

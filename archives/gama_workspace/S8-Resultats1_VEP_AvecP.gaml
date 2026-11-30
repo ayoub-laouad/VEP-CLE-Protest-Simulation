@@ -1,0 +1,2486 @@
+/**
+ * =====================================================================
+ *  VERSION FINALE 2/2 — AVEC l'algorithme policier du PFE
+ * =====================================================================
+ *  Police EMOTIONNELLE (contribution PFE) :
+ *    - stress sigma et colere gamma accumules pendant l'attente,
+ *    - agressivite alpha = w_sigma*sigma + w_gamma*gamma + w_C*(1-C),
+ *      avec seuil theta_p PROPRE A CHAQUE POLICIER (~U(0,1)),
+ *    - si alpha >= theta_p, la cible peut devenir un manifestant PASSIF
+ *      (police source de violence : Trouillard 2022, Nassauer 2016),
+ *    - ordres declenches par 3 conditions A/B/C (Couche 3) avec delai
+ *      hierarchique et delai refractaire.
+ *
+ *  A comparer avec VEP_FINAL_police_base.gaml (police reactive de
+ *  l'article). Le modele des MANIFESTANTS est IDENTIQUE dans les deux.
+ * =====================================================================
+ *
+ * VEP — Violence Emergence in Protests (v5.2 — S7-Test4)
+ *
+ * v5.2 = v5.1 + demandes de suivi :
+ *   (a) Seuils HETEROGENES par agent, tires dans [0,1] : attack_threshold
+ *       (manifestant) et theta_p (policier) ne sont plus des constantes
+ *       globales mais des variables aleatoires propres a chaque agent
+ *       (retour a l'heterogeneite du modele de reference Epstein/Rosenberger).
+ *   (b) Indicateur "policiers agressifs" : proportion de policiers dont
+ *       l'agressivite courante depasse leur propre seuil theta_p. Ajoute
+ *       au chart "Masse critique" (en regard du ratio de violents) et aux
+ *       monitors (nombre + ratio).
+ *
+ * VEP — Violence Emergence in Protests (v5 — S7, corrections reunion 05/06)
+ *
+ * v5 = v4 + corrections demandees a la reunion du 05/06/2026 :
+ *   (1) Reset des compteurs de conditions + delai refractaire au moment
+ *       de l'ordre (corrige "police toujours en intervention" lie a un
+ *       seuil bas non reinitialise).
+ *   (2) Un ordre = mobilisation de TOUTE l'equipe disponible (charge),
+ *       pas seulement un trio.
+ *   (3) Conditions A et C evaluees sur la VISION des policiers : on ne
+ *       compte un objet detruit ou un manifestant que s'il est vu par
+ *       au moins un membre de l'equipe (perception partagee entre eux).
+ *   (4) Mode de combinaison logique parametrable : (A ou B ou C) vs
+ *       (A ou (B et C)).
+ *   (5) Tableau 1 du papier integre fidelement : les emotions des
+ *       manifestants dependent maintenant de leur etat courant, et on
+ *       distingue "se sentir arrete" (cible) de "etre arrete" (au contact).
+ *   (6) Charts : lignes de seuil (THETA_P, RHO_SEUIL) + courbe des
+ *       arrestations de manifestants pacifiques.
+ *
+ * v4 = v3 + integration de l'algorithme policier V2 valide par les
+ *      encadrants (cf. THEORIE_COMPLETE.md §4 et §5). Trois apports :
+ *
+ *   (1) Le policier accumule un STRESS sigma et une COLERE gamma pendant
+ *       l'attente (Feld 1970). Sigma croit avec V (violents percus),
+ *       gamma avec A (collegues en intervention). Les deux decroissent
+ *       en l'absence de stimulus.
+ *
+ *   (2) Au moment de la reception de l'ordre, on calcule l'agressivite
+ *       alpha = w_sigma*sigma + w_gamma*gamma + w_C*(1-conscientiousness).
+ *       Si alpha >= THETA_P, la cible_effective devient le manifestant
+ *       le plus proche (possiblement pacifique). Sinon, cible designee.
+ *       Mecanisme qui materialise le role de la police comme source
+ *       de violence (Trouillard 2022, Nassauer 2016).
+ *
+ *   (3) Le species equipe evalue trois conditions de declenchement
+ *       disjonctives (Couche 3 du document theorique) :
+ *         A. Vandalisation     : N_obj_detruits >= N_SEUIL
+ *         B. Atteinte policier : distance(violent, policier) < D_CONTACT
+ *         C. Masse critique    : ratio violents/manifestants >= RHO_SEUIL
+ *       L'ordre est emis des qu'une seule des trois est vraie.
+ *
+ * Couche 1 (manifestants) inchangee par rapport a v3.
+ *
+ * Sujet PFE   : Modelisation et simulation multi-agents de l'emergence
+ *               de la violence dans des manifestations.
+ * Encadrants  : Julien Saunier (LITIS Rouen) & Gregory Bonnet (GREYC Caen).
+ * Auteur      : Ayoub Laouad.
+ *
+ * Cette version (v3) reprend fidelement la structure du modele de
+ * reference Rosenberger / Saunier / Sabouret (cf. depot
+ * github.com/julien-rsbrg/ModelViolenceEmergenceInProtests) et corrige
+ * les ecueils de la v2 (S3-Test6) :
+ *
+ *   - Nasse : on retire les murs en haut et en bas. La fermeture du
+ *     rectangle se fait UNIQUEMENT par les barrages humains (police).
+ *     Seuls les murs gauche et droite subsistent. C'est le point
+ *     reformule par les encadrants : "ce sont les flics qui ferment,
+ *     pas les murs".
+ *
+ *   - Defile : environnement torique sur l'axe X. Quand un manifestant
+ *     sort par la gauche, il reapparait par la droite (et inversement).
+ *     Les murs en haut et en bas ne sont jamais franchissables.
+ *
+ *   - Police passee en architecture BDI/BEN complete (et plus seulement
+ *     "BDI light"). Chaque policier a ses propres beliefs/desires/plans
+ *     et ses propres emotions. C'est la base sur laquelle on pourra
+ *     greffer ensuite les facteurs doctrinaires de Feld 1970.
+ *
+ *   - L'etat (pacifique / violent / retraite) et la cible sont portes
+ *     par des beliefs/predicats. La variable etat_label survit en miroir
+ *     uniquement pour les courbes et la couleur d'affichage.
+ *
+ *   - Boids 3 regles + repulsion murs : separation, cohesion, imitation
+ *     (alignment). Sans la 3e regle, la cohesion seule fait converger
+ *     toute la foule au centroide — c'etait LE bug visuel de la v2.
+ *
+ *   - Transition vers la violence graduelle : seuils tires par agent
+ *     U(0, 0.15) au lieu d'un seuil global Tv. Resultat : certains
+ *     basculent vite (seuil bas), d'autres jamais. La diffusion par
+ *     contagion emotionnelle prend ensuite le relais.
+ *
+ *   - Arrestation : 3 policiers + delai d'engagement + accumulation
+ *     de contributions, comme dans le papier (algorithme 2 et §3.3).
+ *     Quand l'unite se dissout, les policiers rentrent en formation.
+ *
+ *   - Fuite (retreat) : declenchee quand la detresse emotionnelle
+ *     depasse retreat_threshold. La fuite consomme de l'energie et
+ *     finit par ramener l'agent au pacifique quand la pression baisse.
+ *
+ * Calibration : on reste sur les ordres de grandeur du papier.
+ *   attack_threshold ~ U(0, 0.15)    (seuil de basculement violent)
+ *   retreat_threshold ~ U(0.3, 0.7)  (seuil de basculement retraite)
+ *   k_epstein         = 2.3          (Epstein 2002, civil violence)
+ *   k_liking          = 0.5e-2       (vitesse d'erosion du L_p)
+ *
+ * Pistes restantes (extensions PFE) :
+ *   (A) Facteurs doctrinaires cote police (Feld 1970) : se branche sur
+ *       les beliefs/desires de l'espece policier.
+ *   (B) Couplage griefs <-> legitimite percue (Lemos 2016) : l'attribut
+ *       Lt_police est deja calcule, il reste a en faire un input du
+ *       grievance dynamique.
+ */
+
+model VEP_PFE_police_emotionnelle
+
+
+global torus: false {
+
+    // ============================================================
+    //  Parametres scenario (exposes dans l'IHM)
+    // ============================================================
+    string scenario       <- "nasse";   // "nasse" | "defile"
+    int    nb_manifestants <- 200;
+    int    nb_policiers    <- 30;       // multiple de 2 conseille (split haut/bas en nasse)
+    bool   avec_contagion_emotionnelle <- true;
+    bool   avec_objets     <- true;
+
+    // ============================================================
+    //  Parametres modele (cf. Rosenberger 2025 §4.1)
+    // ============================================================
+    // Calibration des seuils par agent. La premiere version avait des
+    // seuils trop bas (mean attack_threshold ~ 0.075) qui faisaient
+    // basculer toute la foule en violence des le premier cycle. Les
+    // valeurs ci-dessous donnent une emergence progressive : quelques
+    // violents apparaissent vers 30-60s, le reste suit par contagion
+    // sur 2-4 minutes simulees.
+    //
+    // grievance ~ U(0.2, 0.7)         : la plupart des manifestants
+    //                                    ne sont pas a un niveau extreme
+    //                                    de ressentiment initial.
+    // risk_aversion ~ U(0.3, 0.9)     : la majorite preferent eviter
+    //                                    l'arrestation.
+    // attack_threshold ~ U(0.20, 0.45): il faut une marge nette entre
+    //                                    griefs et risque pour basculer.
+    // retreat_threshold ~ U(0.55, 0.90): il faut une vraie panique
+    //                                    accumulee, pas juste un policier
+    //                                    qui passe.
+    // ATTENTION : ces 4 intervalles sont co-calibres. Si on remonte
+    // grievance, il faut remonter attack_threshold en consequence.
+    // Sinon on retombe sur le bug v3.0 (tout le monde violent au
+    // premier cycle parce que grievance > seuil_attaque sans contact
+    // avec la police).
+    float GRIEVANCE_MIN     <- 0.15;
+    float GRIEVANCE_MAX     <- 0.55;
+    float RISK_AV_MIN       <- 0.35;
+    float RISK_AV_MAX       <- 0.90;
+    // v5.2 (S7-Test4) — seuil d'attaque RETIRE du global : il redevient
+    // une variable ALEATOIRE PAR AGENT, tiree uniformement dans [0, 1]
+    // (cf. heterogeneite du modele de reference Epstein/Rosenberger).
+    // Les bornes sont exposees ici pour rester reglables.
+    float ATTACK_TH_MIN     <- 0.0;
+    float ATTACK_TH_MAX     <- 1.0;
+    float RETREAT_TH_MIN    <- 0.55;
+    float RETREAT_TH_MAX    <- 0.90;
+
+    // Constantes physiques / cognitives
+    float k_epstein <- 2.3;             // Epstein 2002, civil violence
+    float k_liking  <- 8e-3;            // v3.4 : releve de 3e-3 a 8e-3 -> Lt baisse plus vite, vagues de violence successives au lieu d'un seul pic au debut
+    float emotion_decay <- 0.05;        // decay des emotions par cycle
+
+    float VISION         <- 7.0;       // distance de perception
+    float DIST_INTRUSION <- 1.2;       // proxemie Hall 1971 (intime)
+    float DIST_ARREST    <- 0.7;       // distance d'engagement physique
+    float DIST_HIT       <- 1.5;       // distance d'attaque sur objet/policier
+    int   N_MIN_UNIT     <- 3;         // taille minimum d'une unite d'arrestation
+    float DELAI_ENGAGEMENT <- 1.0;     // v3.3 : reduit de 2 a 1 cycle. Une fois en place, l'arrestation commence quasi-immediatement
+    //  v5.1 (S7-Test1) — Duree de vie max d'une unite d'arrestation.
+    //  Garde-fou anti-zombie : si une unite n'a pas abouti au bout de ce
+    //  nombre de cycles (cible qui fuit sans jamais etre rattrapee), elle
+    //  se dissout et rend ses policiers a la formation. Evite les unites
+    //  qui ne se terminent jamais et gardent leur cible marquee "arret
+    //  imminent" indefiniment.
+    int   DUREE_MAX_UNITE  <- 150;
+
+    // ---- Cooldown anti-flip-flop ----------------------------------
+    // Apres une transition d'etat, on bloque toute autre bascule
+    // pendant TRANSITION_COOLDOWN cycles. Sinon les agents oscillent
+    // pacifique <-> violent <-> retraite a chaque tick, ce qui donne
+    // les pics verticaux qu'on voit sur les courbes de la v3.0.
+    int   TRANSITION_COOLDOWN <- 25;
+
+    // Calibration Boids (separation/cohesion/imitation/repulsion mur)
+    // Densite cible : ~3m entre voisins. Si BOID_COHESION depasse,
+    // chaque agent voit "trop" de monde et la foule s'agglutine.
+    float BOID_SEPARATION <- 1.8;     // remontee depuis 1.5
+    float BOID_COHESION   <- 2.5;     // baissee depuis 3.0
+    float BOID_IMITATION  <- 3.5;
+    float MARGE_MUR       <- 4.0;   // augmente : la zone de repulsion deborde franchement sur le couloir (les boids voient le mur de plus loin et ont le temps de l'eviter)
+
+    // Limites comportementales
+    float RATIO_INFERIORITE <- 2.0;     // baisse depuis 3.0 (declenche peur plus tot, mais cooldown gere la stabilite)
+    int   DUREE_EMOTION     <- 12;     // double : pour que l'emotion ne disparaisse pas trop vite
+    float ENERGIE_MAX       <- 300.0;
+    int   DELAI_FUITE       <- 60;     // 1 minute (papier : 5 min, raccourci pour demo)
+    int   NB_OBJETS         <- 8;
+
+    // ============================================================
+    //  Constantes V2 — algorithme policier (cf. THEORIE_COMPLETE.md §4)
+    // ============================================================
+    //  Dynamique emotionnelle policiere :
+    //    sigma^{t+1} = clip(sigma^t + K_SIGMA * V - R_SIGMA * sigma^t, 0, 1)
+    //    gamma^{t+1} = clip(gamma^t + K_GAMMA * A - R_GAMMA * gamma^t, 0, 1)
+    //  ou V = nb violents percus, A = nb collegues en intervention difficile.
+    //
+    //  Formule d'agressivite (General Aggression Model, Anderson 2002) :
+    //    alpha = W_SIGMA * sigma + W_GAMMA * gamma + W_C * (1 - conscientiousness)
+    //
+    //  Choix de cible :
+    //    alpha <  THETA_P : cible_effective = cible designee (violent)
+    //    alpha >= THETA_P : cible_effective = manifestant le plus proche
+    //                       (potentiellement pacifique)
+    //
+    //  Valeurs initiales : section 9 du document theorique. A raffiner
+    //  par essai-erreur sur les phenomenes stylises (a)-(e).
+    //  Recalibration v4.1 : K=0.05 saturait sigma en 2 cycles (50%/cycle
+    //  avec 10 violents percus). On baisse a 0.01 pour etaler la montee
+    //  sur ~30-60 cycles, ce qui laisse le temps a l'accumulation de
+    //  produire un effet visible AVANT que l'ordre n'arrive.
+    float K_SIGMA  <- 0.01;     // gain de stress par violent percu / cycle
+    float K_GAMMA  <- 0.01;     // gain de colere par collegue en difficulte / cycle
+    float R_SIGMA  <- 0.02;     // decroissance du stress en l'absence de stimulus
+    float R_GAMMA  <- 0.02;     // decroissance de la colere
+    float W_SIGMA  <- 0.4;      // poids du stress dans l'agressivite
+    float W_GAMMA  <- 0.4;      // poids de la colere
+    float W_C      <- 0.2;      // poids dispositionnel (1 - conscientiousness)
+    // v5.2 (S7-Test4) — THETA_P global DEPRECIE : le seuil d'agressivite
+    // est desormais tire PAR POLICIER (attribut theta_p ~ U(0,1)). On
+    // garde cette constante uniquement comme valeur de reference / defaut.
+    float THETA_P  <- 0.6;      // (deprecie) ancien seuil global
+    float SEUIL_BEN_EMOTION_POL <- 0.5;  // au-dela on emet l'emotion BEN (visible pour les autres)
+
+    // ============================================================
+    //  Constantes Couche 3 — declenchement des ordres
+    //  (cf. THEORIE_COMPLETE.md §5 et NOTE_DECLENCHEMENT_ORDRE)
+    // ============================================================
+    //  Trois conditions disjonctives, chacune adossee a la litterature :
+    //    A. Vandalisation        (Nassauer 2019 ch.5)
+    //    B. Atteinte a un policier (Della Porta & Reiter 1998)
+    //    C. Masse critique de violents (Della Porta 2013, Fillieule & Jobard 2020)
+    //
+    //  v4.1 : seuils releves (N=1 et rho=0.10 declenchaient l'ordre
+    //  des le cycle 1-2 ; α restait bas car σ/γ n'avaient pas eu le
+    //  temps d'accumuler). Avec N=3 et rho=0.20, les conditions
+    //  sortent plus tard, et le delai hierarchique ci-dessous complete
+    //  le mecanisme.
+    int   N_SEUIL    <- 3;      // 3 actes vandales pour declencher
+    float RHO_SEUIL  <- 0.20;   // 20 % de violents dans le secteur
+    float D_CONTACT  <- 0.5;    // distance en metres pour "atteinte policier"
+
+    //  Delai hierarchique : une condition doit etre soutenue pendant
+    //  ce nombre de cycles avant que l'ordre soit effectivement emis.
+    //  Materialise le temps de traitement de la chaine de commandement
+    //  (Della Porta & Reiter 1998). C'est ce qui rend visible la
+    //  dynamique d'attente du policier : entre l'apparition des violents
+    //  et l'ordre, σ et γ ont DELAI_HIERARCHIQUE cycles pour accumuler.
+    int   DELAI_HIERARCHIQUE <- 30;  // ~30 secondes de traitement hierarchique
+
+    //  -------------------------------------------------------------
+    //  v5 (S7) — Mode de combinaison logique des trois conditions.
+    //  Question ouverte de la reunion du 05/06 : faut-il declencher
+    //  sur (A ou B ou C), ou sur (A ou (B et C)) ? On l'expose en
+    //  parametre pour pouvoir comparer les deux regimes en simulation.
+    //    "A_ou_B_ou_C"     : disjonction simple (regle initiale).
+    //    "A_ou_(B_et_C)"   : la vandalisation declenche seule, mais
+    //                        atteinte-policier et masse-critique ne
+    //                        declenchent qu'ensemble.
+    //  -------------------------------------------------------------
+    string MODE_DECLENCHEMENT <- "A_ou_B_ou_C";  // | "A_ou_(B_et_C)"
+
+    //  v5 (S7) — Delai refractaire apres l'emission d'un ordre.
+    //  Corrige le bug "police toujours en intervention" : une fois la
+    //  charge lancee, l'equipe ne peut pas re-emettre d'ordre pendant
+    //  COOLDOWN_ORDRE cycles, ET les compteurs dur_cond_* sont remis a
+    //  zero. Sans ce mecanisme, une condition qui reste vraie (ex.
+    //  N_SEUIL=1 et un objet deja detruit) redeclenchait un ordre a
+    //  chaque cycle, gardant les policiers indefiniment en intervention.
+    int   COOLDOWN_ORDRE <- 50;  // ~50 cycles avant un nouvel ordre possible
+
+    // ============================================================
+    //  Geometrie
+    // ============================================================
+    // Les deux scenarios ont des proportions tres differentes :
+    //   - Nasse  : rectangle VERTICAL (35 large x 75 haut). Le couloir
+    //              est encadre a gauche/droite par des MURS EPAIS (4m),
+    //              ferme en haut/bas par des barrages humains. C'est la
+    //              configuration de la figure (b) du papier. La taille
+    //              a ete augmentee v3.2 pour rendre les murs visiblement
+    //              plus epais a l'ecran.
+    //   - Defile : rectangle HORIZONTAL (60 long x 25 large). La rue
+    //              s'etire en X (avec bouclage torus). Les trottoirs
+    //              sont en haut/bas et la police escorte le long.
+    float route_longueur <- (scenario = "nasse") ? 35.0 : 60.0;  // axe X
+    float route_largeur  <- (scenario = "nasse") ? 75.0 : 25.0;  // axe Y
+    geometry shape       <- rectangle(route_longueur, route_largeur);
+    geometry zone_route  <- shape;
+    geometry free_space  <- shape;   // zone navigable, mise a jour apres creation des murs
+
+    // ============================================================
+    //  Predicats BDI — manifestant
+    // ============================================================
+    //  3 etats mutuellement exclusifs (algorithme 1 du papier).
+    predicate b_etat_pacifique <- new_predicate("etat_pacifique");
+    predicate b_etat_violent   <- new_predicate("etat_violent");
+    predicate b_etat_retraite  <- new_predicate("etat_retraite");
+
+    //  Desirs : un par macro-comportement.
+    predicate des_marcher  <- new_predicate("marcher_paisiblement");
+    predicate des_attaquer <- new_predicate("attaquer_cible");
+    predicate des_fuir     <- new_predicate("fuir_danger");
+    predicate des_choisir_cible <- new_predicate("choisir_victime");
+
+    //  Beliefs sur les evenements perçus (cf. §3.2 du papier).
+    predicate b_intrusion       <- new_predicate("intrusion_policiere");
+    predicate b_inferiorite     <- new_predicate("inferiorite_numerique");
+    predicate b_encercle        <- new_predicate("encerclement");
+    predicate b_arret_imminent  <- new_predicate("arret_imminent");
+    predicate b_unjust_arrest   <- new_predicate("arrestation_injuste");
+    predicate b_police_proche   <- new_predicate("police_a_proximite");
+
+    // ============================================================
+    //  Predicats BDI — policier
+    // ============================================================
+    //  Le policier alterne entre 3 desirs principaux. tenir_position
+    //  est le defaut. proteger arrive quand on est dispatche dans une
+    //  unite. revenir_position ferme la boucle quand l'unite se dissout.
+    predicate des_tenir_pos       <- new_predicate("tenir_formation");
+    predicate des_proteger        <- new_predicate("proteger_secteur");
+    predicate des_revenir_pos     <- new_predicate("revenir_a_position");
+    predicate des_se_replier      <- new_predicate("se_replier");
+
+    predicate b_violent_percu     <- new_predicate("violent_dans_secteur");
+    predicate b_en_arrestation    <- new_predicate("affecte_a_arrestation");
+    predicate b_blesse            <- new_predicate("blesse_par_manifestant");
+
+    //  Etats theoriques V2 — symetriques aux trois etats du manifestant.
+    //  Le passage attente -> intervention est declenche par l'equipe
+    //  (ordre recu). Le retour intervention -> attente est automatique
+    //  en fin d'unite d'arrestation.
+    predicate b_etat_attente      <- new_predicate("policier_attente");
+    predicate b_etat_intervention <- new_predicate("policier_intervention");
+    predicate b_collegue_difficulte <- new_predicate("collegue_en_difficulte");
+
+    // ============================================================
+    //  Emotions BEN
+    // ============================================================
+    //  Tableau 1 du papier : 4 emotions de base sur lesquelles repose
+    //  la dynamique psychologique.
+    emotion em_peur       <- new_emotion("peur");
+    emotion em_peur_conf  <- new_emotion("peur_confirmee");
+    emotion em_colere     <- new_emotion("colere");
+    emotion em_tristesse  <- new_emotion("tristesse");
+
+    //  Emotions BEN — policier (V2). Materialisees comme emotions BEN
+    //  pour que (a) la trace BEN les visualise, (b) la contagion entre
+    //  policiers reste possible si on l'active plus tard. La dynamique
+    //  d'accumulation reste portee par les float sigma / gamma : les
+    //  appels add_emotion ne sont declenches qu'au-dela d'un seuil.
+    emotion em_stress     <- new_emotion("stress_pol");
+    emotion em_colere_pol <- new_emotion("colere_pol");
+
+    // ============================================================
+    //  Compteurs (utilises pour les courbes et les monitors)
+    // ============================================================
+    int nb_violents     <- 0;
+    int nb_retraite     <- 0;
+    int nb_arrestations <- 0;
+    int nb_objets_detruits <- 0;
+    //  Indicateurs PFE — apport cote police (cf. THEORIE_COMPLETE.md §7).
+    int nb_arrestations_passives <- 0;   // cibles pacifiques au moment de l'ordre
+    int cycles_condition_A       <- 0;   // cycles ou la condition A a ete vraie
+    int cycles_condition_B       <- 0;
+    int cycles_condition_C       <- 0;
+
+    // ===== Indicateurs & sauvegarde pour les experiences batch (Figure 3) =====
+    int   DUREE_SIMU         <- 1500;   // duree d'une simulation (en cycles)
+    float ratio_max_violents <- 0.0;    // max sur la simu de violents / manifestants
+    int   max_policiers_agressifs <- 0;   // pic de policiers agressifs sur la simu
+    bool  resultats_sauves   <- false;
+
+    //  Met a jour a chaque cycle le ratio MAX de manifestants violents
+    //  (et, en version PFE, le pic de policiers agressifs).
+    reflex suivre_indicateurs {
+        int v <- manifestant count (each.etat_label = "violent");
+        if nb_manifestants > 0 {
+            float r <- float(v) / float(nb_manifestants);
+            if r > ratio_max_violents { ratio_max_violents <- r; }
+        }
+        int na <- policier count (each.alpha_courant >= each.theta_p);
+        if na > max_policiers_agressifs { max_policiers_agressifs <- na; }
+    }
+
+    //  En fin de simulation (cycle = DUREE_SIMU), ecrit UNE ligne dans le CSV.
+    //  Colonnes (pas d'en-tete ; cf. script de visualisation) :
+    //  scenario;contagion;objets;nb_policiers;nb_manifestants;ratio_pm;
+    //  ratio_max_violents;nb_arrestations;nb_policiers_agressifs;nb_arrestations_indues
+    reflex sauvegarder_resultats when: (cycle >= DUREE_SIMU and not resultats_sauves) {
+        resultats_sauves <- true;
+        save [
+            scenario, avec_contagion_emotionnelle, avec_objets,
+            nb_policiers, nb_manifestants,
+            (float(nb_policiers) / float(nb_manifestants)),
+            ratio_max_violents, nb_arrestations,
+            max_policiers_agressifs, nb_arrestations_passives
+        ] to: "resultats_pfe.csv" format: "csv" rewrite: false header: false;
+    }
+
+    // ============================================================
+    //  Bootstrap
+    // ============================================================
+    init {
+        // Selon le scenario, on cable une geometrie differente. Tout
+        // est isole dans deux actions dediees pour la lisibilite.
+        if scenario = "nasse" {
+            do init_nasse;
+        } else {
+            do init_defile;
+        }
+    }
+
+    // ============================================================
+    //  Construction du scenario "nasse" (kettling)
+    // ============================================================
+    //  Specifications encadrants :
+    //   - murs ENTIERS sur les cotes gauche et droite,
+    //   - PAS de murs en haut/bas : c'est la police qui ferme,
+    //   - 2 equipes (haut + bas) en barrage humain compact,
+    //   - manifestants au centre, ne peuvent pas franchir les murs L/R
+    //     ni les barrages policiers.
+    //
+    //  Note importante : avec 30 policiers on alloue 15 hommes par
+    //  barrage, repartis en 3 lignes de 5 sur toute la largeur de
+    //  la rue (60m). Ca fait un policier tous les ~12m, ce qui suffit
+    //  pour saturer la perception des manifestants proches.
+    // ============================================================
+    action init_nasse {
+        // ---- Murs : sur les deux cotes lateraux (gauche et droite)
+        // Le couloir nasse est vertical : 35m de large, 75m de haut.
+        // Les "murs" sont en fait les facades des batiments qui bordent
+        // la rue. Epaisseur 4m pour qu'ils soient visiblement epais a
+        // l'ecran et qu'on ne puisse pas les tunneler.
+        // Mur gauche  : x in [0, 4]   (centre a x=2)
+        // Mur droit   : x in [31, 35] (centre a x=33)
+        // Couloir navigable : x in [4, 31] = 27m de large
+        do creer_mur(rectangle(4.0, route_largeur)
+                     at_location {2.0, route_largeur / 2.0, 0.0});
+        do creer_mur(rectangle(4.0, route_largeur)
+                     at_location {route_longueur - 2.0, route_largeur / 2.0, 0.0});
+
+        // Mise a jour de l'espace navigable.
+        do recompute_free_space;
+
+        // ---- Deux equipes : sud (en bas) et nord (en haut).
+        // Chaque equipe forme UN SEUL BARRAGE LINEAIRE traversant la
+        // largeur du couloir. C'est la formation montree dans la
+        // figure (b) du papier : une ligne fine d'agents en travers,
+        // pas un bloc compact.
+        create equipe with: [
+            formation_type::"barrage_sud",
+            indice_equipe::0,
+            centre_secteur::{route_longueur / 2.0, 2.0, 0.0}
+        ];
+        create equipe with: [
+            formation_type::"barrage_nord",
+            indice_equipe::1,
+            centre_secteur::{route_longueur / 2.0, route_largeur - 2.0, 0.0}
+        ];
+
+        // ---- Placement des policiers en LIGNE UNIQUE
+        // Chaque equipe recoit nb_policiers/2 hommes, alignes a peu
+        // pres regulierement le long de la largeur du couloir (axe X).
+        list<equipe> les_equipes <- list<equipe>(equipe);
+        int nb_par_eq <- nb_policiers div length(les_equipes);
+
+        loop iEq from: 0 to: length(les_equipes) - 1 {
+            equipe eq <- les_equipes[iEq];
+            // y de la ligne : au sud, y=2 (juste au-dessus du bord bas) ;
+            // au nord, y=route_largeur-2 (juste en-dessous du bord haut).
+            float y_ligne <- (eq.formation_type = "barrage_sud")
+                             ? 2.0 : (route_largeur - 2.0);
+
+            // Distribution reguliere sur la largeur (axe X).
+            // Marge de 5m de chaque cote (les murs font 4m d'epais).
+            float largeur_utile <- route_longueur - 10.0;  // 35 - 10 = 25m
+            loop j from: 0 to: nb_par_eq - 1 {
+                float frac <- (float(j) + 0.5) / float(nb_par_eq);
+                float x_pos <- 5.0 + frac * largeur_utile;
+                point pos <- {x_pos, y_ligne, 0.0};
+                create policier {
+                    equipe_affiliee   <- eq;
+                    location          <- pos;
+                    position_assignee <- pos;
+                    position_origine  <- pos;
+                    // Heading : sud regarde vers le haut, nord vers le bas.
+                    heading <- (eq.formation_type = "barrage_sud") ? 90.0 : 270.0;
+                }
+            }
+        }
+        do enregistrer_policiers;
+
+        // ---- Manifestants au centre du couloir
+        // Repartis sur toute la longueur du couloir, mais a distance
+        // des deux barrages. Heading initial randomise pour eviter le
+        // biais "tous vers l'est" du heading par defaut.
+        create manifestant number: nb_manifestants {
+            location <- {rnd(6.0, route_longueur - 6.0),
+                         rnd(6.0, route_largeur - 6.0), 0.0};
+            heading <- rnd(360.0);
+        }
+
+        // ---- Objets : pas de respawn en nasse (remarque encadrants)
+        if avec_objets {
+            create objet_destructible number: NB_OBJETS {
+                location <- {rnd(7.0, route_longueur - 7.0),
+                             rnd(8.0, route_largeur - 8.0), 0.0};
+                respawn_actif <- false;
+            }
+        }
+    }
+
+    // ============================================================
+    //  Construction du scenario "defile" (path)
+    // ============================================================
+    //  Specifications encadrants :
+    //   - murs ENTIERS sur les cotes haut et bas (trottoirs),
+    //   - les manifestants ne peuvent PAS sauter par-dessus,
+    //   - environnement TORIQUE en X : si on sort a gauche, on reentre
+    //     a droite (et vice-versa), comme si la rue continuait.
+    //   - deux escortes policieres le long des trottoirs.
+    // ============================================================
+    action init_defile {
+        // Murs : trottoirs. Aussi epais qu'en nasse pour pas qu'on les
+        // traverse par mauvaise discretisation du mouvement.
+        do creer_mur(rectangle(route_longueur, 1.2)
+                     at_location {route_longueur / 2.0, 0.6, 0.0});
+        do creer_mur(rectangle(route_longueur, 1.2)
+                     at_location {route_longueur / 2.0, route_largeur - 0.6, 0.0});
+
+        free_space <- shape;
+        ask mur { free_space <- free_space - shape; }
+
+        // Deux escortes : sud et nord, le long des trottoirs.
+        create equipe with: [
+            formation_type::"escorte_sud",
+            indice_equipe::0,
+            centre_secteur::{route_longueur / 2.0, 2.5, 0.0}
+        ];
+        create equipe with: [
+            formation_type::"escorte_nord",
+            indice_equipe::1,
+            centre_secteur::{route_longueur / 2.0, route_largeur - 2.5, 0.0}
+        ];
+
+        list<equipe> les_equipes <- list<equipe>(equipe);
+        int nb_par_eq <- nb_policiers div length(les_equipes);
+
+        loop iEq from: 0 to: length(les_equipes) - 1 {
+            equipe eq <- les_equipes[iEq];
+            // En defile, on aligne les hommes sur 1 ligne, espaces
+            // regulierement le long de la rue.
+            loop j from: 0 to: nb_par_eq - 1 {
+                float frac <- (float(j) + 0.5) / float(nb_par_eq);
+                point pos <- {frac * route_longueur, eq.centre_secteur.y, 0.0};
+                create policier {
+                    equipe_affiliee   <- eq;
+                    location          <- pos;
+                    position_assignee <- pos;
+                    position_origine  <- pos;
+                    heading <- (eq.formation_type = "escorte_sud") ? 90.0 : 270.0;
+                }
+            }
+        }
+        do enregistrer_policiers;
+
+        // Manifestants : dans toute la rue, hors trottoirs.
+        create manifestant number: nb_manifestants {
+            location <- {rnd(5.0, route_longueur - 5.0),
+                         rnd(4.0, route_largeur - 4.0), 0.0};
+            // Petit biais initial vers l'est (manifestation qui defile).
+            // Ce n'est pas obligatoire, mais ca donne un mouvement
+            // collectif des le debut, plus parlant en demo.
+            heading <- gauss(0.0, 30.0);
+        }
+
+        if avec_objets {
+            create objet_destructible number: NB_OBJETS {
+                location <- {rnd(5.0, route_longueur - 5.0),
+                             rnd(4.0, route_largeur - 4.0), 0.0};
+                respawn_actif <- true;     // mobilier urbain qui se reconstruit
+            }
+        }
+    }
+
+    // Petite fabrique pour ne pas repeter `create mur with: [shape::...]`.
+    action creer_mur(geometry g) {
+        create mur with: [shape::g];
+    }
+
+    // NOTE : l'action de clamp est definie LOCALEMENT dans chaque
+    // species qui en a besoin (manifestant, policier). En GAMA, on ne
+    // peut pas appeler facilement une action globale qui retourne un
+    // point depuis une species (le compilateur essaie d'en faire un
+    // operator). On duplique donc la logique dans `do clamp_loc` dans
+    // les deux especes : ça reste 5 lignes et ça evite les
+    // contortions de syntaxe.
+
+    // Recalcule la zone navigable en soustrayant chaque mur de la
+    // forme totale. Appele a la fin de init_nasse / init_defile,
+    // une fois que tous les murs ont ete crees.
+    action recompute_free_space {
+        geometry tmp <- shape;
+        loop m over: list<mur>(mur) {
+            tmp <- tmp - m.shape;
+        }
+        free_space <- tmp;
+    }
+
+    // Apres creation, on rattache chaque policier a son equipe. On le
+    // fait en deux temps pour eviter une concurrence sur la liste
+    // members pendant la boucle de creation.
+    action enregistrer_policiers {
+        ask policier {
+            ask equipe_affiliee {
+                membres <- membres + [myself];
+            }
+        }
+    }
+
+    // ============================================================
+    //  Stats : tenues a jour pour les courbes.
+    // ============================================================
+    reflex update_stats {
+        nb_violents <- manifestant count (each.etat_label = "violent");
+        nb_retraite <- manifestant count (each.etat_label = "retraite");
+        // nb_arrestations et nb_objets_detruits sont incrementes
+        // depuis unite_arrestation.terminer_arrestation et
+        // objet_destructible.etre_attaque respectivement.
+    }
+}
+
+
+// =====================================================================
+//  MUR — agent purement statique. Sert a tracer la nasse et les
+//  trottoirs du defile. Aucun comportement : juste un obstacle.
+// =====================================================================
+species mur {
+    aspect base {
+        draw shape color: #darkgray border: #black;
+    }
+}
+
+
+// =====================================================================
+//  OBJET DESTRUCTIBLE — mobilier urbain.
+//  Un manifestant violent a proximite fait perdre des points de
+//  resistance par cycle. Quand la resistance tombe a 0 l'objet est
+//  detruit. En defile il reapparait au bout de 5 minutes ; en nasse
+//  il reste detruit (cf. remarque encadrants).
+// =====================================================================
+species objet_destructible {
+    int  resistance         <- rnd(8, 16);
+    int  resistance_max     <- 16;
+    int  timer_reapparition <- 0;
+    bool detruit            <- false;
+    bool respawn_actif      <- false;
+
+    reflex etre_attaque when: not detruit {
+        // Combien de violents sont assez proches pour taper l'objet.
+        int attaquants <- length((manifestant at_distance DIST_HIT)
+                                 where (each.etat_label = "violent"
+                                        and each.cible_attaque = self));
+        if attaquants > 0 {
+            resistance <- resistance - attaquants;
+        }
+        if resistance <= 0 {
+            detruit            <- true;
+            timer_reapparition <- 300;
+            nb_objets_detruits <- nb_objets_detruits + 1;
+        }
+    }
+
+    reflex reapparaitre when: detruit and respawn_actif {
+        timer_reapparition <- timer_reapparition - 1;
+        if timer_reapparition <= 0 {
+            detruit    <- false;
+            resistance <- rnd(8, 16);
+        }
+    }
+
+    aspect base {
+        if not detruit {
+            // Taille proportionnelle aux PV restants, ça permet de voir
+            // l'objet se "ronger" sous les coups dans l'IHM.
+            draw square(0.3 + 0.05 * resistance) color: #yellow border: #orange;
+        }
+    }
+}
+
+
+// =====================================================================
+//  EQUIPE — agent non physique. Coordonne ses policiers et dispatche
+//  les unites d'arrestation. C'est la couche tactique : un policier
+//  individuel ne decide pas tout seul d'aller arreter quelqu'un, c'est
+//  son equipe qui lui en donne l'ordre (cf. modele de reference,
+//  team.gaml.dispatch_arrest_team).
+// =====================================================================
+species equipe {
+    string formation_type      <- "barrage_sud";
+    int    indice_equipe       <- 0;
+    point  centre_secteur      <- {0.0, 0.0, 0.0};
+    list<policier>          membres        <- [];
+    list<unite_arrestation> unites_actives <- [];
+
+    // Distance max d'engagement : au-dela, l'unite est trop loin du
+    // secteur pour valoir la peine d'etre dispatchee.
+    float portee_engagement <- 70.0;
+
+    //  Compteurs de DUREE des conditions A/B/C. Incrementes a chaque
+    //  cycle ou la condition est vraie, remis a 0 sinon. Une condition
+    //  ne declenche un ordre que si sa duree >= DELAI_HIERARCHIQUE.
+    //  C'est ce qui materialise l'attente : pendant ces N cycles, les
+    //  policiers de l'equipe accumulent du stress sans encore intervenir.
+    int dur_cond_A <- 0;
+    int dur_cond_B <- 0;
+    int dur_cond_C <- 0;
+
+    //  v5 (S7) — Compteur du delai refractaire. > 0 = l'equipe vient
+    //  d'emettre un ordre et ne peut pas en re-emettre tant qu'il n'est
+    //  pas retombe a 0. Decremente a chaque cycle dans gerer_arrestations.
+    int cooldown_restant <- 0;
+
+    // ============================================================
+    //  v5 (S7) — Perception partagee de l'equipe
+    // ============================================================
+    //  Renvoie la liste des manifestants vus par AU MOINS UN membre de
+    //  l'equipe (union des champs de vision). Materialise le partage
+    //  d'information entre policiers demande a la reunion : un objet ou
+    //  un manifestant ne "compte" que s'il est effectivement observe par
+    //  l'un des membres, et l'info est mutualisee au niveau de l'equipe.
+    //
+    //  Note GAML : on utilise des boucles explicites (et non des `where`
+    //  imbriques) car un `where` interne masque le `each` externe et il
+    //  n'existe pas de `myself` dans un `where`. Le pattern double-boucle
+    //  est le meme que celui deja utilise pour la Condition B.
+    list<manifestant> manifestants_vus {
+        list<policier> actifs <- membres where (each != nil and not dead(each));
+        list<manifestant> res <- [];
+        loop m over: manifestant {
+            bool vu <- false;
+            loop p over: actifs {
+                if not vu and (m distance_to p) < VISION { vu <- true; }
+            }
+            if vu { res <- res + m; }
+        }
+        return res;
+    }
+    //  Idem pour les objets detruits vus par au moins un membre.
+    list<objet_destructible> objets_detruits_vus {
+        list<policier> actifs <- membres where (each != nil and not dead(each));
+        list<objet_destructible> res <- [];
+        loop o over: (objet_destructible where (each.detruit)) {
+            bool vu <- false;
+            loop p over: actifs {
+                if not vu and (o distance_to p) < VISION { vu <- true; }
+            }
+            if vu { res <- res + o; }
+        }
+        return res;
+    }
+
+    // ============================================================
+    //  Evaluation des 3 conditions de declenchement (Couche 3, §5.2)
+    // ============================================================
+    //  Renvoie un triplet (A, B, C) sous forme de map. Chaque condition
+    //  est independante. La regle disjonctive est appliquee dans le
+    //  reflex gerer_arrestations : il suffit d'UNE seule condition vraie
+    //  pour declencher un ordre.
+    map<string, bool> evaluer_conditions {
+        // v5 (S7) — On ne raisonne plus sur "le secteur geometrique"
+        // (distance au centre) mais sur ce que les policiers VOIENT
+        // reellement. Perception partagee entre membres (cf. reunion 05/06).
+        list<manifestant> tous_vus     <- manifestants_vus();
+        list<manifestant> violents_vus <- tous_vus where (each.etat_label = "violent");
+
+        // ---- Condition A : Vandalisation (Nassauer 2019, ch. 5) -----
+        //  Au moins N_SEUIL objets detruits VUS par au moins un policier
+        //  de l'equipe. Avant v5 on utilisait le compteur global, qui
+        //  comptait meme des destructions hors champ de vision. Desormais
+        //  seul ce que l'equipe observe declenche (info partagee).
+        bool cond_A <- length(objets_detruits_vus()) >= N_SEUIL;
+
+        // ---- Condition B : Atteinte a un policier (Della Porta 1998) -
+        //  Au moins un violent est en contact physique avec un policier
+        //  de l'equipe (distance < D_CONTACT). Intrinsequement "vu".
+        bool cond_B <- false;
+        loop v over: violents_vus {
+            if not cond_B {
+                loop p over: membres where (each != nil and not dead(each)) {
+                    if not cond_B and (v distance_to p) < D_CONTACT {
+                        cond_B <- true;
+                    }
+                }
+            }
+        }
+
+        // ---- Condition C : Masse violente critique (Della Porta 2013) -
+        //  Proportion de violents PARMI LES MANIFESTANTS VUS >= RHO_SEUIL.
+        bool cond_C <- false;
+        if not empty(tous_vus) {
+            cond_C <- (float(length(violents_vus)) / float(length(tous_vus)))
+                       >= RHO_SEUIL;
+        }
+
+        return ["A"::cond_A, "B"::cond_B, "C"::cond_C];
+    }
+
+    reflex gerer_arrestations {
+        // 1) Purge des unites terminees. dead(each) en premier pour
+        //    eviter d'evaluer .terminee sur un agent mort.
+        unites_actives <- unites_actives where (
+            each != nil and not dead(each) and not each.terminee
+        );
+
+        // v5 (S7) — Decrement du delai refractaire. Tant qu'il est > 0,
+        // l'equipe vient d'emettre un ordre et n'en re-emet pas.
+        if cooldown_restant > 0 { cooldown_restant <- cooldown_restant - 1; }
+
+        // 2) Evaluation des 3 conditions de declenchement (Couche 3).
+        //    Chaque condition a un compteur de duree : il faut qu'elle
+        //    soit SOUTENUE pendant DELAI_HIERARCHIQUE cycles pour que
+        //    l'ordre soit effectivement emis. Materialise le temps de
+        //    traitement de la chaine de commandement (Della Porta &
+        //    Reiter 1998).
+        map<string, bool> conds <- evaluer_conditions();
+
+        // Compteurs de duree : +1 si vraie, reset si fausse.
+        if conds["A"] { dur_cond_A <- dur_cond_A + 1; } else { dur_cond_A <- 0; }
+        if conds["B"] { dur_cond_B <- dur_cond_B + 1; } else { dur_cond_B <- 0; }
+        if conds["C"] { dur_cond_C <- dur_cond_C + 1; } else { dur_cond_C <- 0; }
+
+        // Compteurs globaux pour les courbes (uniquement quand la
+        // condition est vraie, pas en attente).
+        if conds["A"] { cycles_condition_A <- cycles_condition_A + 1; }
+        if conds["B"] { cycles_condition_B <- cycles_condition_B + 1; }
+        if conds["C"] { cycles_condition_C <- cycles_condition_C + 1; }
+
+        // v5 (S7) — Combinaison logique parametrable des conditions.
+        //   "A_ou_B_ou_C"   : declenchement si une seule des trois tient.
+        //   "A_ou_(B_et_C)" : A declenche seule ; B et C doivent tenir
+        //                     ensemble. (Question ouverte de la reunion.)
+        // Une condition n'est "mure" que si elle a tenu DELAI_HIERARCHIQUE
+        // cycles — pendant ce temps σ/γ accumulent cote policiers.
+        bool A_ok <- dur_cond_A >= DELAI_HIERARCHIQUE;
+        bool B_ok <- dur_cond_B >= DELAI_HIERARCHIQUE;
+        bool C_ok <- dur_cond_C >= DELAI_HIERARCHIQUE;
+        bool combinaison <- (MODE_DECLENCHEMENT = "A_ou_(B_et_C)")
+                            ? (A_ok or (B_ok and C_ok))
+                            : (A_ok or B_ok or C_ok);
+
+        // Declenchement effectif : combinaison vraie ET hors periode
+        // refractaire. C'est cette derniere condition qui empeche la
+        // police de rester indefiniment en intervention.
+        bool declenchement <- combinaison and (cooldown_restant <= 0);
+
+        // v5 (S7) — A l'instant de l'ordre : on REMET A ZERO les trois
+        // compteurs de duree et on arme le delai refractaire. Sans ce
+        // reset, une condition qui reste vraie (ex. un objet deja detruit
+        // avec N_SEUIL bas) re-declenchait un ordre a chaque cycle.
+        if declenchement {
+            dur_cond_A <- 0;
+            dur_cond_B <- 0;
+            dur_cond_C <- 0;
+            cooldown_restant <- COOLDOWN_ORDRE;
+        }
+
+        // 3) Cibles deja en arrestation par n'importe quelle equipe.
+        list<manifestant> deja_cibles <-
+            (unite_arrestation where (each != nil and not dead(each)
+                                       and each.cible != nil
+                                       and not dead(each.cible)))
+            collect each.cible;
+
+        // 4) Boucle de dispatch : on cree autant d'unites que possible
+        //    tant qu'il reste des violents et des policiers dispos.
+        //    Conditionne par 'declenchement' : si aucune condition A/B/C
+        //    n'est vraie, on saute entierement la boucle.
+        bool peut_continuer <- declenchement;
+        loop while: peut_continuer {
+            // v5.3 (S7-Test4) — un policier n'est dispatchable que s'il
+            // est REVENU a sa formation (pret_a_intervenir). Ceux qui
+            // rentrent encore d'une arrestation precedente ne sont pas
+            // re-envoyes : ils doivent d'abord rejoindre la ligne.
+            list<policier> dispos <- membres where (each.unite_courante = nil
+                                                    and not dead(each)
+                                                    and each.pret_a_intervenir);
+            // Cibles potentielles : violents du secteur, non deja prises.
+            list<manifestant> cibles_pot <- manifestant where (
+                each.etat_label = "violent"
+                and (each distance_to centre_secteur) < portee_engagement
+                and not (deja_cibles contains each)
+            );
+
+            if length(dispos) < N_MIN_UNIT or empty(cibles_pot) {
+                peut_continuer <- false;
+            } else {
+                // 4a) Cible DESIGNEE par l'equipe : violent le plus
+                //     proche du centre du secteur (§5.3).
+                manifestant cible_designee <- cibles_pot
+                                              with_min_of (each distance_to centre_secteur);
+                // 4b) Trio des policiers : N_MIN_UNIT plus proches.
+                list<policier> trio <- N_MIN_UNIT first_of (
+                    dispos sort_by (each distance_to cible_designee)
+                );
+
+                // 4c) Decision V2 : on prend le policier "leader" du
+                //     trio = celui qui a l'alpha le plus eleve. C'est
+                //     le plus agite, et c'est lui qui drive le risque
+                //     de derapage. Si son alpha >= THETA_P, l'unite
+                //     part sur le manifestant le plus proche du leader
+                //     (potentiellement pacifique). Sinon, sur la cible
+                //     designee.
+                //
+                //  Note GAMA : on ecrit la formule en inline plutot que
+                //  d'appeler each.calculer_alpha() pour rester sur des
+                //  expressions au sens GAMA (with_max_of n'accepte que
+                //  des expressions arithmetiques, pas des appels d'action).
+                policier leader <- trio with_max_of (
+                    W_SIGMA * each.sigma
+                    + W_GAMMA * each.gamma
+                    + W_C * (1.0 - each.conscientiousness)
+                );
+                float alpha_lead <- W_SIGMA * leader.sigma
+                                  + W_GAMMA * leader.gamma
+                                  + W_C * (1.0 - leader.conscientiousness);
+
+                manifestant cible_eff <- cible_designee;
+                bool cible_passive <- false;
+                // v5.2 (S7-Test4) — on compare a THETA_P INDIVIDUEL du
+                // leader (chaque policier a son propre seuil tire dans [0,1]).
+                if alpha_lead >= leader.theta_p {
+                    list<manifestant> a_portee <- manifestant where (
+                        each != nil and not dead(each)
+                        and (each distance_to leader) < VISION
+                        and not (deja_cibles contains each)
+                    );
+                    if not empty(a_portee) {
+                        cible_eff <- a_portee with_min_of (each distance_to leader);
+                        cible_passive <- (cible_eff.etat_label != "violent");
+                    }
+                }
+
+                equipe parent_ref <- self;
+                bool   passive_flag <- cible_passive;
+                manifestant cible_final <- cible_eff;
+                unite_arrestation nouvelle_u <- nil;
+
+                create unite_arrestation {
+                    cible                <- cible_final;
+                    cible_etait_passive  <- passive_flag;
+                    membres_unite        <- trio;
+                    equipe_parent        <- parent_ref;
+                    cycle_creation       <- cycle;
+                    loop p over: membres_unite {
+                        p.unite_courante <- self;
+                        // v5.3 (S7-Test4) — marque le policier comme "parti
+                        // en intervention" : il ne sera re-dispatchable
+                        // qu'une fois revenu a sa ligne (cf. revenir_a_position).
+                        p.pret_a_intervenir <- false;
+                        ask p {
+                            if has_desire(des_tenir_pos)   { do remove_desire(des_tenir_pos); }
+                            if has_desire(des_revenir_pos) { do remove_desire(des_revenir_pos); }
+                            do add_belief(b_en_arrestation);
+                            do add_desire(des_proteger, 5.0);
+                            // Reception V2 : enregistre alpha, fixe la
+                            // cible_effective et bascule en intervention.
+                            do recevoir_ordre(cible_final, passive_flag);
+                        }
+                    }
+                    nouvelle_u <- self;
+                }
+                unites_actives <- unites_actives + [nouvelle_u];
+                deja_cibles    <- deja_cibles + [cible_final];
+            }
+        }
+    }
+
+    aspect base {
+        // L'equipe n'a pas de representation physique propre — c'est
+        // une entite tactique. On dessine juste un petit marqueur au
+        // centre du secteur pour debug visuel.
+        draw circle(0.3) at: centre_secteur color: #lightgray border: #darkgray;
+    }
+}
+
+
+// =====================================================================
+//  UNITE D'ARRESTATION — agent ephemere. Vit le temps d'une arrestation
+//  puis disparait, ce qui rend ses 3 policiers a la formation d'origine.
+//
+//  Mecanisme (algorithme 2 du papier) :
+//    - delai d'engagement (DELAI_ENGAGEMENT) pendant lequel l'unite se
+//      met en place sans encore "compter" les coups,
+//    - accumulation de contributions : chaque policier au contact de
+//      la cible ajoute +1 par cycle,
+//    - quand contributions >= resistance_init de la cible, arrestation,
+//    - la cible meurt (sortie du modele).
+// =====================================================================
+species unite_arrestation {
+    manifestant    cible               <- nil;
+    //  V2 : flag indiquant si la cible_effective etait pacifique au moment
+    //  de la creation de l'unite. Permet de comptabiliser nb_arrestations_passives
+    //  dans terminer_arrestation.
+    bool           cible_etait_passive <- false;
+    list<policier> membres_unite       <- [];
+    equipe         equipe_parent       <- nil;
+    int            contributions       <- 0;
+    int            resist_init         <- 9;     // v3.3 : reduit de 15 a 9 -> ~3s d'arrestation
+    int            cycle_creation      <- 0;
+    bool           terminee            <- false;
+
+    // Le delai d'engagement c'est le temps qu'il faut a l'unite pour
+    // se positionner avant de "compter" les contributions. Ca evite
+    // qu'un policier qui se trouve par hasard a cote de la cible au
+    // moment du dispatch arrete tout en un cycle.
+    bool engagee {
+        return (cycle - cycle_creation) >= int(DELAI_ENGAGEMENT);
+    }
+
+    reflex progresser when: not terminee {
+        // v5.1 (S7-Test1) — Membres encore RATTACHES a cette unite (ceux
+        // qui n'ont pas abandonne la poursuite). Un policier qui a lache
+        // a remis son unite_courante a nil ; on ne le compte plus.
+        list<policier> membres_actifs <- membres_unite where (
+            each != nil and not dead(each) and each.unite_courante = self);
+
+        // Si la cible a disparu (autre unite plus rapide, ou agent
+        // qui a fui la simu en defile torique), on se dissout.
+        if cible = nil or dead(cible) {
+            do dissoudre;
+        }
+        // v5.1 — Plus aucun policier rattache : unite zombie -> dissolution.
+        // C'est le cas ou tous les membres ont abandonne (cible > 50 m).
+        else if empty(membres_actifs) {
+            do dissoudre;
+        }
+        // v5.1 — Garde-fou de duree : cible qui fuit sans jamais etre
+        // rattrapee. On lache au bout de DUREE_MAX_UNITE cycles.
+        else if (cycle - cycle_creation) > DUREE_MAX_UNITE {
+            do dissoudre;
+        }
+        else if engagee() {
+            // Chaque policier rattache au contact de la cible contribue.
+            loop p over: membres_actifs {
+                if (p distance_to cible) < DIST_ARREST {
+                    contributions <- contributions + 1;
+                }
+            }
+            if contributions >= resist_init {
+                do terminer_arrestation;
+            }
+        }
+        // Si pas encore engagee, l'unite "attend" sa mise en place.
+        // Les policiers continuent de se rapprocher (cf. plan
+        // proteger_secteur), mais on ne decompte rien.
+    }
+
+    action terminer_arrestation {
+        if cible != nil and not dead(cible) {
+            ask cible { do die; }
+        }
+        nb_arrestations <- nb_arrestations + 1;
+        // Comptabilisation des arrestations passives — indicateur cle
+        // de la contribution PFE (cf. section 7 du document theorique).
+        if cible_etait_passive {
+            nb_arrestations_passives <- nb_arrestations_passives + 1;
+        }
+        do dissoudre;
+    }
+
+    action dissoudre {
+        // On libere chaque policier. Le plan revenir_a_position
+        // (priorite intermediaire) se chargera de les ramener. On appelle
+        // aussi retour_attente pour basculer son etat theorique V2.
+        loop p over: membres_unite {
+            if p != nil and not dead(p) {
+                ask p {
+                    if has_belief(b_en_arrestation) { do remove_belief(b_en_arrestation); }
+                    if has_desire(des_proteger)    { do remove_desire(des_proteger); }
+                    do remove_intention(des_proteger, true);
+                    do add_desire(des_revenir_pos, 4.0);
+                    unite_courante <- nil;
+                    do retour_attente;
+                }
+            }
+        }
+        terminee <- true;
+        do die;
+    }
+
+    aspect base {
+        // Marqueur visuel discret : un anneau autour de la cible pour
+        // qu'on voie "qui est en train de se faire arreter".
+        if cible != nil and not dead(cible) {
+            draw circle(1.2) at: cible.location
+                 color: rgb(0, 0, 0, 0) border: #darkred;
+        }
+    }
+}
+
+
+// =====================================================================
+//  POLICIER — agent BDI/BEN.
+//
+//  4 plans hierarchises par priorite de desir :
+//    proteger_secteur (5)    > se_replier (4)
+//    > revenir_a_position(3) > tenir_formation (1)
+//
+//  Note sur le simple_bdi vs BEN : on utilise control:simple_bdi avec
+//  use_emotions_architecture + use_personality. En GAMA c'est ce qu'on
+//  obtient de plus proche de BEN "complet" — les emotions et la
+//  personnalite OCEAN sont gerees par le moteur BEN, sous le capot.
+// =====================================================================
+species policier skills: [moving] control: simple_bdi {
+
+    // ---- Affiliations -----------------------------------------------
+    equipe            equipe_affiliee   <- nil;
+    unite_arrestation unite_courante    <- nil;
+    point             position_assignee <- nil;
+    point             position_origine  <- nil;
+
+    // ---- Personnalite OCEAN -----------------------------------------
+    //  Forces de l'ordre : on suppose une conscienciosite un peu
+    //  superieure a la moyenne (discipline, suit les ordres) et un
+    //  neuroticisme un peu inferieur. Ce sont des hypotheses a
+    //  challenger avec les encadrants — c'est l'angle "facteurs
+    //  doctrinaires" de Feld 1970 qu'il faudra brancher la-dessus.
+    bool  use_emotions_architecture <- true;
+    bool  use_personality           <- true;
+    float openness          <- gauss(0.50, 0.10);
+    float conscientiousness <- gauss(0.70, 0.10);
+    float agreeableness     <- gauss(0.50, 0.10);
+    float extroversion      <- gauss(0.50, 0.10);
+    float neurotism         <- gauss(0.35, 0.10);
+
+    // ---- Etat physique ----------------------------------------------
+    float resistance      <- 10.0;
+    float vitesse_marche  <- 1.0;
+    // v5.3 (S7-Test4) — CORRECTIF "policiers bloques au milieu".
+    // La vitesse de poursuite etait 1.6, INFERIEURE a la vitesse de fuite
+    // d'un manifestant (1.7). Quand la cible d'une arrestation passe en
+    // retraite (ce que l'arrestation elle-meme declenche), elle fuyait
+    // plus vite que les policiers ne couraient : ils ne la rattrapaient
+    // jamais et tournaient sans fin au milieu du couloir (orange "coince",
+    // semblant revenir et rester a la fois). On passe a 2.0 : une unite
+    // d'arrestation (3 hommes lances) va plus vite qu'un fuyard isole,
+    // donc l'arrestation aboutit et le policier rentre en formation.
+    float vitesse_engagement <- 2.0;
+
+    // ---- Variables emotionnelles V2 ---------------------------------
+    //  Accumulees en continu pendant l'etat 'attente'. Decroissent en
+    //  l'absence de stimulus. Cf. THEORIE_COMPLETE.md §4.3.
+    float sigma <- 0.0;     // stress       (Feld 1970 - sentiment de mise en danger)
+    float gamma <- 0.0;     // colere       (empathie envers collegues en difficulte)
+    float alpha <- 0.0;     // agressivite calculee au moment de l'ordre (figee)
+    // v5.2 (S7-Test4) — seuil d'agressivite PROPRE A CHAQUE POLICIER,
+    // tire dans [0, 1]. Au-dela de ce seuil le policier peut viser une
+    // cible passive. Remplace le THETA_P global : restaure l'heterogeneite
+    // (certains policiers derapent vite, d'autres tres tard).
+    float theta_p <- rnd(0.0, 1.0);
+    // v5.2 — agressivite COURANTE recalculee a chaque cycle (meme en
+    // attente), sert a mesurer la proportion de policiers "agressifs"
+    // (alpha_courant >= theta_p) a tout instant, pas seulement pendant
+    // une intervention. alpha (ci-dessus) reste la valeur figee a l'ordre.
+    float alpha_courant <- 0.0;
+    // v5.3 (S7-Test4) — REGROUPEMENT apres arrestation. Passe a false au
+    // moment du dispatch ; ne repasse a true que lorsque le policier est
+    // revenu a sa position de formation. Tant qu'il est false, l'equipe
+    // ne peut pas le re-dispatcher : il doit d'abord rejoindre sa ligne.
+    // Empeche les policiers de stationner en grappe au centre du couloir
+    // (ils font des allers-retours barrage <-> centre, comme une vraie
+    // unite qui se reforme avant la charge suivante).
+    bool pret_a_intervenir <- true;
+    //  Miroir de b_etat_* : sert aux courbes et aux conditions externes.
+    string etat_label_p <- "attente";
+    //  Cible effective : depend de alpha. Vaut nil quand on est en attente.
+    //  Quand l'equipe nous dispatche, c'est elle qui appelle do recevoir_ordre
+    //  qui fixe cible_effective.
+    manifestant cible_effective <- nil;
+    //  Drapeau pour les stats : la cible_effective etait-elle pacifique
+    //  au moment de la prise de decision ?
+    bool ordre_etait_passif <- false;
+
+    // ---- Init BDI ---------------------------------------------------
+    init {
+        // Desir de routine : tenir la formation. Le BDI selectionnera
+        // ce plan tant qu'il n'y a pas de violent a arreter.
+        do add_desire(des_tenir_pos, 1.0);
+        // Etat theorique initial : attente. Symetrique au b_etat_pacifique
+        // du manifestant.
+        do add_belief(b_etat_attente);
+    }
+
+    // ---- Filet de securite : on clampe la position dans le couloir
+    //  navigable apres chaque goto (qui n'accepte pas bounds:).
+    //  Empeche un policier qui poursuit une cible pres d'un mur de
+    //  finir lui-meme dans le mur.
+    action clamp_loc {
+        if scenario = "nasse" {
+            float x_min <- 4.5;                       // 0.5m apres la bordure interieure du mur
+            float x_max <- route_longueur - 4.5;
+            float y_min <- 0.5;
+            float y_max <- route_largeur - 0.5;
+            location <- {min([x_max, max([x_min, location.x])]),
+                         min([y_max, max([y_min, location.y])]),
+                         0.0};
+        } else {
+            float y_min <- 1.5;                       // au-dessus du trottoir bas
+            float y_max <- route_largeur - 1.5;
+            location <- {location.x,
+                         min([y_max, max([y_min, location.y])]),
+                         0.0};
+        }
+    }
+
+    // ---- Perception : violents dans le secteur ----------------------
+    //  On utilise un reflex plutot qu'un bloc perceive parce qu'on
+    //  veut juste maintenir un belief booleen (et pas creer un belief
+    //  par violent percu, ce qui surchargerait la base de croyances).
+    reflex percevoir_violents {
+        list<manifestant> violents <- (manifestant at_distance VISION)
+                                      where (each.etat_label = "violent");
+        if not empty(violents) {
+            if not has_belief(b_violent_percu) { do add_belief(b_violent_percu); }
+        } else {
+            if has_belief(b_violent_percu) { do remove_belief(b_violent_percu); }
+        }
+
+        // Collegues en difficulte : policiers en intervention dont la
+        // distance a la cible est encore grande, ou qui ont du contact
+        // avec un violent. C'est ce qui nourrit la colere gamma.
+        list<policier> collegues_diff <- (policier at_distance VISION)
+            where (each != self
+                   and each.etat_label_p = "intervention"
+                   and each.cible_effective != nil
+                   and not dead(each.cible_effective)
+                   and (each distance_to each.cible_effective) > DIST_ARREST);
+        if not empty(collegues_diff) {
+            if not has_belief(b_collegue_difficulte) { do add_belief(b_collegue_difficulte); }
+        } else {
+            if has_belief(b_collegue_difficulte) { do remove_belief(b_collegue_difficulte); }
+        }
+    }
+
+    // ============================================================
+    //  Dynamique emotionnelle V2 (cf. THEORIE_COMPLETE.md §4.3)
+    // ============================================================
+    //  Tourne a chaque cycle, INDEPENDAMMENT de l'etat courant (attente
+    //  ou intervention). Le stress et la colere ne sont pas remises a
+    //  zero quand on passe en intervention : elles continuent leur
+    //  trajectoire et sont consommees au moment du calcul d'agressivite.
+    reflex dynamique_emotionnelle {
+        // V^t : nombre de manifestants violents percus dans VISION.
+        int V_percus <- length((manifestant at_distance VISION)
+                                where (each.etat_label = "violent"));
+        // A^t : nombre de collegues en intervention difficile percus.
+        int A_percus <- length((policier at_distance VISION)
+                                where (each != self
+                                       and each.etat_label_p = "intervention"
+                                       and each.cible_effective != nil
+                                       and not dead(each.cible_effective)
+                                       and (each distance_to each.cible_effective) > DIST_ARREST));
+
+        // sigma^{t+1} = clip(sigma + K_SIGMA * V - R_SIGMA * sigma, 0, 1)
+        sigma <- max([0.0, min([1.0,
+                  sigma + K_SIGMA * float(V_percus) - R_SIGMA * sigma])]);
+        // gamma^{t+1} = clip(gamma + K_GAMMA * A - R_GAMMA * gamma, 0, 1)
+        gamma <- max([0.0, min([1.0,
+                  gamma + K_GAMMA * float(A_percus) - R_GAMMA * gamma])]);
+
+        // v5.2 (S7-Test4) — agressivite courante recalculee a chaque
+        // cycle a partir de sigma/gamma/conscientiousness. Sert aux
+        // indicateurs "policiers agressifs" (alpha_courant >= theta_p).
+        alpha_courant <- calculer_alpha();
+
+        // Materialisation BEN : au-dela d'un seuil, on emet l'emotion
+        // dans l'architecture BEN (visible par les traces et la
+        // contagion eventuelle entre collegues).
+        if sigma >= SEUIL_BEN_EMOTION_POL { do add_emotion(em_stress); }
+        if gamma >= SEUIL_BEN_EMOTION_POL { do add_emotion(em_colere_pol); }
+    }
+
+    // ============================================================
+    //  Actions de transition d'etat (attente <-> intervention)
+    // ============================================================
+
+    //  Calcule l'agressivite a partir des emotions accumulees et de la
+    //  consciencieusite. Decomposition GAM (Anderson 2002) : deux
+    //  contributions situationnelles + une contribution dispositionnelle.
+    float calculer_alpha {
+        return W_SIGMA * sigma
+             + W_GAMMA * gamma
+             + W_C * (1.0 - conscientiousness);
+    }
+
+    //  Appele par l'equipe au moment du dispatch, APRES que l'equipe
+    //  ait determine la cible_effective de l'unite (cf. §4.5). Cette
+    //  decision est prise au niveau de l'unite a partir du policier
+    //  "leader" (le plus agite, i.e. celui qui a l'alpha le plus eleve).
+    //  Ici on enregistre l'alpha individuel pour les courbes, on note
+    //  la cible recue, et on bascule en intervention.
+    action recevoir_ordre(manifestant cible_unite, bool cible_etait_passive) {
+        alpha               <- calculer_alpha();
+        cible_effective     <- cible_unite;
+        ordre_etait_passif  <- cible_etait_passive;
+
+        // Bascule d'etat : attente -> intervention.
+        if has_belief(b_etat_attente)      { do remove_belief(b_etat_attente); }
+        if not has_belief(b_etat_intervention) { do add_belief(b_etat_intervention); }
+        etat_label_p <- "intervention";
+    }
+
+    //  Appele a la fin de l'unite d'arrestation (par unite_arrestation.dissoudre).
+    //  Reset des marqueurs et retour en attente.
+    action retour_attente {
+        cible_effective    <- nil;
+        ordre_etait_passif <- false;
+        alpha              <- 0.0;
+        if has_belief(b_etat_intervention) { do remove_belief(b_etat_intervention); }
+        if not has_belief(b_etat_attente)  { do add_belief(b_etat_attente); }
+        etat_label_p <- "attente";
+    }
+
+    // ---- Plans -------------------------------------------------------
+
+    // Plan par defaut : on rejoint la position assignee si on en est
+    // trop loin, sinon on fait un micro-wander pour donner un peu de
+    // vie au barrage (sinon les policiers ressemblent a des poteaux).
+    //
+    // Le wander est borne par free_space pour qu'on ne traverse pas
+    // un mur. La distance max a l'origine empeche qu'on derive trop.
+    plan tenir_formation intention: des_tenir_pos priority: 1 {
+        if position_assignee != nil {
+            float d <- self distance_to position_assignee;
+            if d > 0.4 {
+                do goto target: position_assignee speed: vitesse_marche;
+            } else {
+                do wander speed: 0.12 amplitude: 5.0 bounds: free_space;
+                if (self distance_to position_origine) > 1.0 {
+                    do goto target: position_origine speed: 0.8;
+                }
+            }
+            do clamp_loc;
+        }
+    }
+
+    // Plan d'arrestation. Tant que la cible designee par l'unite est
+    // valide on la poursuit. Si on s'eloigne trop de notre origine on
+    // lache (cf. papier §3.3 — un policier ne court pas indefiniment
+    // apres une cible, il faut tenir le secteur).
+    plan proteger_secteur intention: des_proteger priority: 5 {
+        // Protection contre les references stale : si l'unite a ete
+        // dissoute juste avant ce plan, on se rabat sur revenir_pos.
+        bool unite_invalide <- (unite_courante = nil
+                                or dead(unite_courante)
+                                or unite_courante.cible = nil
+                                or dead(unite_courante.cible));
+
+        if unite_invalide {
+            if has_belief(b_en_arrestation) { do remove_belief(b_en_arrestation); }
+            do remove_intention(des_proteger, true);
+            unite_courante <- nil;
+            do add_desire(des_revenir_pos, 3.0);
+            // v5.1 (S7-Test1) — CORRECTIF BUG "police fantome" : on remet
+            // l'etat V2 a 'attente' et on reset alpha. Sans cet appel, le
+            // policier qui lache sa cible restait marque "intervention" a
+            // vie (alpha fige), ce qui (1) gonflait la colere gamma des
+            // collegues et (2) faussait le compteur d'interventions.
+            do retour_attente;
+        } else {
+            // On poursuit la cible. Vitesse d'engagement plus elevee
+            // que la vitesse de marche normale. Note : goto n'accepte
+            // pas bounds: en GAMA, donc on clamp manuellement apres
+            // pour eviter qu'un policier ne traverse un mur en
+            // poursuivant un manifestant coince contre la facade.
+            do goto target: unite_courante.cible.location
+                    speed: vitesse_engagement;
+            do clamp_loc;
+
+            // Garde-fou : trop loin de l'origine, on abandonne.
+            // v3.3 : releve de 20m a 50m parce que le couloir nasse
+            // fait 75m de haut. Avec 20m, les policiers abandonnaient
+            // toute poursuite vers le milieu du couloir, laissant les
+            // violents en milieu de zone jamais arretes. 50m permet
+            // a chaque barrage (sud y=2 / nord y=73) de couvrir tout
+            // le couloir avec un peu de chevauchement au centre.
+            if (self distance_to position_origine) > 50.0 {
+                ask unite_courante {
+                    membres_unite <- membres_unite - myself;
+                }
+                if has_belief(b_en_arrestation) { do remove_belief(b_en_arrestation); }
+                do remove_intention(des_proteger, true);
+                unite_courante <- nil;
+                do add_desire(des_revenir_pos, 3.0);
+                // v5.1 (S7-Test1) — meme correctif que ci-dessus : reset
+                // de l'etat V2 quand on abandonne la poursuite (trop loin).
+                do retour_attente;
+            }
+        }
+    }
+
+    // Plan de retour en formation. Une fois proche de l'origine, on
+    // remet le desir tenir_formation pour reprendre la routine.
+    plan revenir_a_position intention: des_revenir_pos priority: 3 {
+        if position_origine != nil {
+            do goto target: position_origine speed: 1.3;
+            do clamp_loc;
+            if (self distance_to position_origine) < 0.6 {
+                position_assignee <- position_origine;
+                do remove_intention(des_revenir_pos, true);
+                if not has_desire(des_tenir_pos) {
+                    do add_desire(des_tenir_pos, 1.0);
+                }
+                // v5.3 (S7-Test4) — de retour a la ligne : le policier
+                // redevient dispatchable. C'est ce qui materialise le
+                // regroupement de l'unite avant une nouvelle charge.
+                pret_a_intervenir <- true;
+            }
+        }
+    }
+
+    // Plan de repli (pas utilise en regime nominal, mais defini pour
+    // l'extension Feld 1970 : un policier blesse ou qui se sent en
+    // sous-effectif peut decider de reculer).
+    plan se_replier intention: des_se_replier priority: 4 {
+        // Recule vers l'arriere de la formation (centre_secteur).
+        if equipe_affiliee != nil {
+            do goto target: equipe_affiliee.centre_secteur speed: 0.8;
+        }
+        // Sortie du plan : si on est revenu pres du centre, on rentre
+        // en routine.
+        if equipe_affiliee != nil
+           and (self distance_to equipe_affiliee.centre_secteur) < 3.0 {
+            do remove_intention(des_se_replier, true);
+            do add_desire(des_revenir_pos, 3.0);
+        }
+    }
+
+    aspect base {
+        // Triangle pointant dans la direction de marche. Plus gros
+        // (1.8 vs 1.5) et avec bordure pour mieux ressortir sur le
+        // fond gris meme quand les manifestants violents (rouges)
+        // s'agglutinent autour.
+        rgb couleur <- has_belief(b_en_arrestation) ? #orange : #darkblue;
+        draw triangle(1.8) color: couleur border: #black rotate: heading - 90;
+    }
+}
+
+
+// =====================================================================
+//  MANIFESTANT — agent BDI/BEN. Coeur du modele VEP.
+//
+//  3 etats mutuellement exclusifs (algorithme 1 du papier) :
+//    pacifique : marche en groupe (boids 3 regles)
+//    violent   : choisit une cible (policier ou objet) et la frappe
+//    retraite  : fuit la zone des policiers
+//
+//  Transitions (cf. §3.2 et formule 1 du papier) :
+//    pacifique -> violent  : (G - R * P_arrest) > T_attack * f(L)
+//    pacifique -> retraite : EmN > T_retreat
+//    violent   -> retraite : EmN > T_retreat
+//    violent   -> pacifique: arret imminent percu et G - R*P faible
+//    retraite  -> violent  : G - R*P*(1+enc) > T_attack
+//    retraite  -> pacifique: EmN faible
+//
+//  ou G = grievance, R = risk_aversion, P_arrest = proba d'arrestation
+//  perçue, T_attack/T_retreat = seuils individuels, L = liking police,
+//  EmN = detresse emotionnelle, enc = booleen "encerclement".
+// =====================================================================
+species manifestant skills: [moving] control: simple_bdi {
+
+    // ---- Personnalite + parametres Epstein --------------------------
+    // Variabilite des seuils PAR AGENT : c'est ça qui produit la
+    // gradualite de la transition. Calibration revue dans la v3.1
+    // (cf. constantes globales en haut du fichier).
+    float grievance        <- rnd(GRIEVANCE_MIN, GRIEVANCE_MAX);
+    float risk_aversion    <- rnd(RISK_AV_MIN, RISK_AV_MAX);
+    float retreat_threshold<- rnd(RETREAT_TH_MIN, RETREAT_TH_MAX);
+    // v5.2 (S7-Test4) — seuil d'attaque PROPRE A CHAQUE MANIFESTANT,
+    // tire dans [0, 1]. Restaure l'heterogeneite inter-agents : certains
+    // basculent tot (seuil bas), d'autres jamais (seuil haut). Le seuil
+    // effectif reste module par l'appreciation : Tv_eff = attack_threshold
+    // * f_appreciation(Lt_police).
+    float attack_threshold <- rnd(ATTACK_TH_MIN, ATTACK_TH_MAX);
+
+    // ---- Cooldown anti-flip-flop -----------------------------------
+    // Compteur en cycles. A chaque transition, on le remet a
+    // TRANSITION_COOLDOWN puis il decremente. Tant qu'il est positif,
+    // les transitions sont bloquees. Sans ce mecanisme, un agent qui
+    // passe en violent et qui a peur juste apres rebascule en retraite
+    // au cycle suivant, puis redevient violent quand sa peur retombe...
+    // ad libitum. C'est ce qui produit les pics verticaux sur la courbe.
+    int cooldown_transition <- 0;
+
+    bool  use_emotions_architecture <- true;
+    bool  use_social_architecture   <- true;
+    bool  use_personality           <- true;
+    float openness          <- gauss(0.5, 0.12);
+    float conscientiousness <- gauss(0.5, 0.12);
+    float agreeableness     <- gauss(0.5, 0.12);
+    float extroversion      <- gauss(0.5, 0.12);
+    float neurotism         <- gauss(0.5, 0.12);
+
+    // Charisme et receptivite pour la contagion (Barsade 2002).
+    // Seuil releve de 0.3 a 0.5 : seules les emotions vraiment
+    // intenses se propagent. Sans ça, des qu'un manifestant voit un
+    // flic et a un peu peur, toute la foule attrape la peur, et la
+    // detresse explose.
+    float charisma           <- extroversion;
+    float receptivity        <- 1.0 - neurotism;
+    float contagion_threshold <- 0.5;
+
+    // ---- Etat (miroir des beliefs, pour count et display) -----------
+    string etat_label <- "pacifique";
+
+    // ---- Energie : 5 minutes max de fuite (papier §4.1) -------------
+    float energie     <- float(ENERGIE_MAX);
+    int   timer_fuite <- DELAI_FUITE + 1;     // dispo des le debut
+
+    // ---- Liking envers la police ------------------------------------
+    // Mis a jour par les emotions induites par les policiers. Decroit
+    // (devient negatif) quand les emotions induites sont negatives.
+    float Lt_police <- 0.0;
+
+    // ---- Timers d'emotions ------------------------------------------
+    // GAMA gere les emotions via BEN, mais on veut aussi une "duree
+    // d'activation" pour decider quand declencher les transitions.
+    // D'ou ces booleens + timers paralleles.
+    bool em_peur_active      <- false;  int timer_peur      <- 0;
+    bool em_peur_conf_active <- false;  int timer_peur_conf <- 0;
+    bool em_colere_active    <- false;  int timer_colere    <- 0;
+
+    // ---- Cible courante (objet ou policier vise) --------------------
+    agent cible_attaque <- nil;
+
+    // ---- Biais individuel de marche (uniquement utile en defile)
+    //  Chaque manifestant a un petit decalage angulaire personnel par
+    //  rapport a la direction generale de la manif. Resultat : la foule
+    //  avance globalement vers la droite (defile) mais chaque agent
+    //  zigzague legerement, ce qui evite l'effet "tous a la queue leu
+    //  leu sur une seule ligne".
+    //  Tire au hasard a l'init (gaussienne centree en 0, ecart-type 25°).
+    float biais_marche_deg <- gauss(0.0, 25.0);
+
+    init {
+        // Etat initial : pacifique.
+        do add_belief(b_etat_pacifique);
+        do add_desire(des_marcher, 3.0);
+
+        // Si on a desactive la contagion globalement, on neutralise
+        // le seuil individuel (jamais atteint).
+        if not avec_contagion_emotionnelle {
+            contagion_threshold <- 1.1;
+        }
+    }
+
+    // ---- Clamp de securite (idem species policier) -----------------
+    //  En nasse : confiner x dans [4.5, route_longueur-4.5] et y dans
+    //  [0.5, route_largeur-0.5]. En defile : confiner y seulement,
+    //  laisser x libre pour permettre le wrap torique.
+    action clamp_loc {
+        if scenario = "nasse" {
+            float x_min <- 4.5;
+            float x_max <- route_longueur - 4.5;
+            float y_min <- 0.5;
+            float y_max <- route_largeur - 0.5;
+            location <- {min([x_max, max([x_min, location.x])]),
+                         min([y_max, max([y_min, location.y])]),
+                         0.0};
+        } else {
+            float y_min <- 1.5;
+            float y_max <- route_largeur - 1.5;
+            location <- {location.x,
+                         min([y_max, max([y_min, location.y])]),
+                         0.0};
+        }
+    }
+
+    // ============================================================
+    //  Petites fonctions utilitaires
+    // ============================================================
+
+    // P^t(a) du papier : proba d'arrestation perçue.
+    // 1 - exp(-k * (C/A)) ou C = policiers visibles, A = violents
+    // visibles (au moins 1 pour eviter la division par zero).
+    float calc_proba_arrestation {
+        int C <- length(policier at_distance VISION);
+        int A <- max([1, length((manifestant at_distance VISION)
+                                  where (each.etat_label = "violent"))]);
+        return 1.0 - exp(-k_epstein * (float(C) / float(A)));
+    }
+
+    // f(L_p) du papier : modulation du seuil de violence par le
+    // liking. Si L < 0 (police peu appreciee), le seuil baisse,
+    // l'agent passe plus vite a la violence.
+    // v3.4 : on rend la fonction plus agressive. Avant on faisait
+    // 1 - 0.5*|L| qui donnait f=0.91 quand L=-0.18 (10% de baisse
+    // seulement). Resultat : la simulation se figeait apres la
+    // premiere vague d'arrestations. Maintenant on fait 1 - 0.8*|L|
+    // borne a 0.2 minimum. A L=-0.5 on a f=0.6 (-40% de seuil),
+    // a L=-1.0 on a f=0.2 (-80%). Ça relance des vagues successives
+    // de violence au fil de la simulation (sense of injustice qui
+    // monte apres chaque arrestation perçue).
+    float f_appreciation(float x) {
+        return (x < 0.0) ? max([0.2, 1.0 - 0.8 * abs(x)]) : 1.0;
+    }
+
+    // Detresse = somme ponderee des emotions negatives, cappee a 1.
+    // L'ancienne version retournait 1.0 des qu'une seule emotion etait
+    // active, ce qui faisait basculer en retraite dans tous les cas
+    // ou un policier passait pres d'un manifestant (la peur s'active
+    // immediatement). Ici on differencie :
+    //   - peur "basique"     : 0.30 (intrusion / police proche)
+    //   - peur "confirmee"   : 0.55 (etre cible par une arrestation)
+    //   - colere             : 0.35 (etre cible alors qu'on est calme)
+    // Les emotions s'additionnent (un agent encercle + cible aura
+    // detresse 0.30 + 0.55 = 0.85), mais le total est cappe a 1.0.
+    // Avec retreat_threshold ~ U(0.55, 0.90), une seule peur basique
+    // ne suffit plus a declencher la fuite — il faut une vraie
+    // accumulation.
+    float detresse {
+        float d <- 0.0;
+        if em_peur_active      { d <- d + 0.30; }
+        if em_peur_conf_active { d <- d + 0.55; }
+        if em_colere_active    { d <- d + 0.35; }
+        return min([1.0, d]);
+    }
+
+    // Bascule d'etat propre : on retire l'ancien belief, on en pose
+    // un nouveau, on re-aligne les desirs. Active aussi le cooldown
+    // anti-flip-flop.
+    action transition_vers(string nouveau) {
+        // Reset des beliefs d'etat (ils sont mutuellement exclusifs).
+        if has_belief(b_etat_pacifique) { do remove_belief(b_etat_pacifique); }
+        if has_belief(b_etat_violent)   { do remove_belief(b_etat_violent); }
+        if has_belief(b_etat_retraite)  { do remove_belief(b_etat_retraite); }
+        // Reset des desirs de mouvement.
+        if has_desire(des_marcher)  { do remove_desire(des_marcher); }
+        if has_desire(des_attaquer) { do remove_desire(des_attaquer); }
+        if has_desire(des_fuir)     { do remove_desire(des_fuir); }
+
+        etat_label <- nouveau;
+        if nouveau = "pacifique" {
+            do add_belief(b_etat_pacifique);
+            do add_desire(des_marcher, 3.0);
+        } else if nouveau = "violent" {
+            do add_belief(b_etat_violent);
+            do add_desire(des_attaquer, 4.0);
+        } else if nouveau = "retraite" {
+            do add_belief(b_etat_retraite);
+            do add_desire(des_fuir, 4.5);
+            timer_fuite <- 0;
+        }
+        // Verrou anti-bascule : on bloque toute autre transition
+        // pendant TRANSITION_COOLDOWN cycles. Le decrement se fait
+        // dans update_beliefs.
+        cooldown_transition <- TRANSITION_COOLDOWN;
+    }
+
+    // Met a jour la cible d'attaque. On la stocke aussi comme belief
+    // parametré pour rester coherent avec l'architecture BDI (les
+    // encadrants insistent sur "les cibles doivent etre des beliefs,
+    // pas des simples variables"). Le pointeur direct cible_attaque
+    // sert juste de raccourci pour les plans.
+    action set_cible(agent c) {
+        cible_attaque <- c;
+        // Purge des anciens beliefs "cible_attaque".
+        list<mental_state> anciennes <- get_beliefs_with_name("cible_attaque");
+        loop a over: anciennes { do remove_belief(a.predicate); }
+        if c != nil {
+            do add_belief(new_predicate("cible_attaque", ["agent"::c]));
+        }
+    }
+
+    // ============================================================
+    //  Perception : contagion emotionnelle (Barsade 2002)
+    // ============================================================
+    //  Quand un voisin a peur, ça se propage. La GAMA-fonction
+    //  emotional_contagion gere le mecanisme : si l'intensite de
+    //  l'emotion du voisin > threshold, on copie l'emotion (en
+    //  ajustant par charisme * receptivite).
+    perceive target: manifestant in: VISION {
+        if avec_contagion_emotionnelle {
+            emotional_contagion emotion_detected: em_peur
+                                threshold: contagion_threshold;
+            emotional_contagion emotion_detected: em_peur_conf
+                                threshold: contagion_threshold;
+            socialize liking: 0.2;
+        }
+    }
+
+    // ============================================================
+    //  Mise a jour des beliefs (evenements perçus)
+    // ============================================================
+    //  C'est le coeur de la perception "VEP" : intrusion proxemique,
+    //  inferiorite numerique, encerclement, et "une unite me cible".
+    reflex update_beliefs {
+        // (1) Intrusion proxemique : un policier dans la bulle intime
+        //     (1.2 m). Source du sentiment de "violation de l'espace".
+        bool intr <- not empty(policier at_distance DIST_INTRUSION);
+        if intr     and not has_belief(b_intrusion) { do add_belief(b_intrusion); }
+        if not intr and     has_belief(b_intrusion) { do remove_belief(b_intrusion); }
+
+        // (2) Inferiorite numerique locale : si dans le rayon de
+        //     vision il y a plus de RATIO_INFERIORITE policiers par
+        //     manifestant, on se sent en sous-nombre.
+        int p_loc <- length(policier at_distance VISION);
+        int m_loc <- max([1, length(manifestant at_distance VISION)]);
+        bool inf <- p_loc > int(RATIO_INFERIORITE * m_loc);
+        if inf     and not has_belief(b_inferiorite) { do add_belief(b_inferiorite); }
+        if not inf and     has_belief(b_inferiorite) { do remove_belief(b_inferiorite); }
+
+        // (3) Encerclement : on regarde si 3 des 4 directions
+        //     cardinales sont bloquees (par un policier ou un mur).
+        //     C'est une approximation cheap mais visuellement
+        //     suffisante. Le papier utilise une projection a 8
+        //     directions, on pourra etoffer plus tard.
+        int dir_bloquees <- 0;
+        list<policier> pol_proches <- policier at_distance 2.5;
+        list<mur>      mur_proches <- mur at_distance 2.5;
+        if not empty(pol_proches where (each.location.x < location.x))
+           or not empty(mur_proches where (each.location.x < location.x)) {
+            dir_bloquees <- dir_bloquees + 1;
+        }
+        if not empty(pol_proches where (each.location.x > location.x))
+           or not empty(mur_proches where (each.location.x > location.x)) {
+            dir_bloquees <- dir_bloquees + 1;
+        }
+        if not empty(pol_proches where (each.location.y < location.y))
+           or not empty(mur_proches where (each.location.y < location.y)) {
+            dir_bloquees <- dir_bloquees + 1;
+        }
+        if not empty(pol_proches where (each.location.y > location.y))
+           or not empty(mur_proches where (each.location.y > location.y)) {
+            dir_bloquees <- dir_bloquees + 1;
+        }
+        bool enc <- dir_bloquees >= 3;
+        if enc     and not has_belief(b_encercle) { do add_belief(b_encercle); }
+        if not enc and     has_belief(b_encercle) { do remove_belief(b_encercle); }
+
+        // (4) "Une unite me cible" : on filtre les unites mortes
+        //     (`dead(each)`) pour les memes raisons que dans
+        //     equipe.gerer_arrestations.
+        bool cible_par_unite <- not empty(unite_arrestation
+                                  where (each != nil and not dead(each)
+                                         and not each.terminee
+                                         and each.cible = self));
+        if cible_par_unite and not has_belief(b_arret_imminent) {
+            do add_belief(b_arret_imminent);
+        }
+        if not cible_par_unite and has_belief(b_arret_imminent) {
+            do remove_belief(b_arret_imminent);
+        }
+
+        // (5) Police proche : utile pour declencher la peur basale.
+        bool pol_pres <- p_loc > 0;
+        if pol_pres     and not has_belief(b_police_proche) { do add_belief(b_police_proche); }
+        if not pol_pres and     has_belief(b_police_proche) { do remove_belief(b_police_proche); }
+
+        // (6) Decompte des timers d'emotion (duree fixe DUREE_EMOTION).
+        //     Si on les laisse "actifs" en permanence, l'agent ne
+        //     redescend jamais et reste piege en retraite.
+        timer_fuite <- timer_fuite + 1;
+        if em_peur_active {
+            timer_peur <- timer_peur + 1;
+            if timer_peur >= DUREE_EMOTION { em_peur_active <- false; }
+        }
+        if em_peur_conf_active {
+            timer_peur_conf <- timer_peur_conf + 1;
+            if timer_peur_conf >= DUREE_EMOTION { em_peur_conf_active <- false; }
+        }
+        if em_colere_active {
+            timer_colere <- timer_colere + 1;
+            if timer_colere >= DUREE_EMOTION { em_colere_active <- false; }
+        }
+
+        // (7) Decrement du cooldown de transition. Quand il atteint 0,
+        //     l'agent peut a nouveau changer d'etat.
+        if cooldown_transition > 0 {
+            cooldown_transition <- cooldown_transition - 1;
+        }
+    }
+
+    // ============================================================
+    //  Declenchement d'emotions (Tableau 1 du papier)
+    // ============================================================
+    reflex declencher_emotions {
+        // ============================================================
+        //  v5 (S7) — Implementation FIDELE du Tableau 1 du papier.
+        //  L'emotion declenchee depend a la fois de l'EVENEMENT percu
+        //  et de l'ETAT courant du manifestant :
+        //
+        //    Evenement              | pacifique        | violent      | retraite
+        //    -----------------------+------------------+--------------+------------------
+        //    Incursion spatiale     | peur             | peur         | peur
+        //    Inferiorite numerique  | peur             | peur         | peur
+        //    Encerclement           | peur             | peur         | peur
+        //    Se sentir arrete       | peur conf+colere | peur         | peur conf+colere
+        //    Etre arrete            | peur conf+colere | peur conf    | peur conf+colere
+        //
+        //  (police proche : extension hors-tableau, conservee comme
+        //   amorce basale de peur — a discuter avec les encadrants.)
+        // ============================================================
+
+        // ---- Evenements declencheurs ------------------------------
+        // "peur" basale (lignes 1-3 du tableau, identiques pour les 3 etats)
+        bool evt_peur_basale <- has_belief(b_intrusion)
+                             or has_belief(b_inferiorite)
+                             or has_belief(b_encercle)
+                             or has_belief(b_police_proche);   // extension hors-Tab.1
+        // "se sentir arrete" : cible par une unite d'arrestation.
+        bool se_sentir_arrete <- has_belief(b_arret_imminent);
+        // "etre arrete" : cible ET une unite policiere au contact (DIST_ARREST).
+        bool etre_arrete <- se_sentir_arrete
+                            and not empty(policier at_distance DIST_ARREST);
+
+        // ---- Application du Tableau 1 -----------------------------
+        // (1) PEUR : evenements basaux (tous etats) + "se sentir arrete"
+        //     quand on est VIOLENT (le violent n'a pas la peur confirmee
+        //     ni la colere a ce stade, juste la peur).
+        if evt_peur_basale or (se_sentir_arrete and etat_label = "violent") {
+            if not em_peur_active { timer_peur <- 0; }
+            em_peur_active <- true;
+            do add_emotion(em_peur);
+        }
+
+        // (2) PEUR CONFIRMEE + COLERE : "se sentir arrete" ou "etre arrete"
+        //     pour un manifestant PACIFIQUE ou en RETRAITE.
+        if (etat_label != "violent")
+           and (se_sentir_arrete or etre_arrete) {
+            if not em_peur_conf_active { timer_peur_conf <- 0; }
+            em_peur_conf_active <- true;
+            if not em_colere_active    { timer_colere <- 0; }
+            em_colere_active <- true;
+            do add_emotion(em_peur_conf);
+            do add_emotion(em_colere);
+        }
+
+        // (3) PEUR CONFIRMEE seule : "etre arrete" pour un VIOLENT.
+        if etre_arrete and etat_label = "violent" {
+            if not em_peur_conf_active { timer_peur_conf <- 0; }
+            em_peur_conf_active <- true;
+            do add_emotion(em_peur_conf);
+        }
+
+        // Mise a jour du Lt_police (eq. Rosenberger §3.2) :
+        //   delta = k_liking * (1 - neuroticisme) * (emP - emN) * (1 - |L|)
+        // Ici emP = 0 (on n'a pas modelise d'emotions positives induites
+        // par la police), donc le terme se reduit a -emN. L diminue
+        // continuellement quand on a des emotions negatives.
+        float delta_L <- k_liking * (1.0 - neurotism)
+                          * (-detresse())
+                          * (1.0 - abs(Lt_police));
+        Lt_police <- max([-1.0, min([1.0, Lt_police + delta_L])]);
+    }
+
+    // ============================================================
+    //  Algorithme 1 du papier : transitions d'etat
+    // ============================================================
+    //  IMPORTANT : on utilise un attack_threshold INDIVIDUEL (pas un
+    //  Tv global), ce qui produit la gradualite de l'emergence. Les
+    //  agents les plus susceptibles (grievance haute, seuil bas)
+    //  basculent d'abord, ce qui declenche la contagion sur les
+    //  autres via le liking et les emotions copiees.
+    reflex transitions_etat {
+        // Pendant le cooldown post-transition, on ne fait rien. C'est
+        // ce qui empeche les oscillations rapides : un agent qui vient
+        // de devenir violent ne peut pas redevenir pacifique 2 cycles
+        // plus tard parce que l'unite d'arrestation arrive — il prend
+        // au moins TRANSITION_COOLDOWN cycles pour reflechir.
+        if cooldown_transition > 0 {
+            // pas de transition possible
+        } else {
+            float Pt    <- calc_proba_arrestation();
+            float seuil_attaque  <- attack_threshold * f_appreciation(Lt_police);
+            float EmN   <- detresse();
+            float risque <- grievance - risk_aversion * Pt;
+
+            if etat_label = "pacifique" {
+                // Transition 1 : pacifique -> violent
+                if risque > seuil_attaque and energie > 0.0 {
+                    do transition_vers("violent");
+                }
+                // Transition 3 : pacifique -> retraite
+                else if EmN > retreat_threshold and timer_fuite > DELAI_FUITE {
+                    do transition_vers("retraite");
+                }
+
+            } else if etat_label = "violent" {
+                // Transition 5 : violent -> retraite (panique)
+                if EmN > retreat_threshold and timer_fuite > DELAI_FUITE {
+                    do set_cible(nil);
+                    do transition_vers("retraite");
+                }
+                // Transition 2 : violent -> pacifique (apparente arrestation imminente)
+                else if has_belief(b_arret_imminent) and risque < 0.5 * seuil_attaque {
+                    do set_cible(nil);
+                    do transition_vers("pacifique");
+                }
+
+            } else if etat_label = "retraite" {
+                // Transition 6 : retraite -> violent (encercle et grieve)
+                float risque_enc <- grievance - risk_aversion * Pt
+                                     * (has_belief(b_encercle) ? 1.5 : 1.0);
+                if risque_enc > seuil_attaque and energie > 0.0 {
+                    do transition_vers("violent");
+                }
+                // Transition 4 : retraite -> pacifique (calme retrouve)
+                else if EmN < 0.15 {
+                    do transition_vers("pacifique");
+                }
+            }
+        }
+    }
+
+    // ================================================================
+    //  PLANS BDI
+    // ================================================================
+
+    // ---- Marche pacifique : boids 3 regles --------------------------
+    //
+    //  L'idee : on combine 4 forces unitaires.
+    //    - separation : repousse les voisins trop proches,
+    //    - cohesion   : tend vers le barycentre des pacifiques voisins,
+    //    - imitation  : aligne le heading sur la moyenne circulaire
+    //                   des voisins,
+    //    - repulsion mur : pousse vers le centre du rectangle quand
+    //                      on s'approche d'un bord.
+    //
+    //  Les vecteurs sont TOUS normalises avant ponderation, sinon
+    //  v_coh grossit lineairement avec la distance au centroide et
+    //  finit par ecraser les autres regles — c'etait le bug visuel
+    //  de la v2 (toute la foule sur un point).
+    plan marcher_paisiblement intention: des_marcher priority: 1 {
+        list<manifestant> tous <- (manifestant at_distance VISION)
+                                   where (each != self);
+        list<manifestant> trop_proches <- tous
+                                          where ((each distance_to self) < BOID_SEPARATION);
+        list<manifestant> pac_voisins  <- tous
+                                          where (each.etat_label = "pacifique");
+        list<manifestant> coh_zone <- pac_voisins
+                                       where ((each distance_to self) < BOID_COHESION);
+        list<manifestant> ali_zone <- pac_voisins
+                                       where ((each distance_to self) < BOID_IMITATION);
+
+        // (1) Separation : vecteur unitaire qui pointe loin du centroide
+        //     des voisins trop proches.
+        point v_sep <- {0.0, 0.0, 0.0};
+        if not empty(trop_proches) {
+            point centre_sep <- mean(trop_proches collect each.location);
+            float sx <- location.x - centre_sep.x;
+            float sy <- location.y - centre_sep.y;
+            float n <- sqrt(sx * sx + sy * sy);
+            if n > 0.01 { v_sep <- {sx / n, sy / n, 0.0}; }
+        }
+
+        // (2) Cohesion : vecteur unitaire vers le centroide du groupe.
+        point v_coh <- {0.0, 0.0, 0.0};
+        if not empty(coh_zone) {
+            point centre <- mean(coh_zone collect each.location);
+            float cx <- centre.x - location.x;
+            float cy <- centre.y - location.y;
+            float n <- sqrt(cx * cx + cy * cy);
+            if n > 0.01 { v_coh <- {cx / n, cy / n, 0.0}; }
+        }
+
+        // (3) Imitation. Piege classique : faire `mean(each.heading)`
+        //     puis cos/sin donne une direction fausse a cause de la
+        //     nature circulaire des angles. Si la moitie va a 10° et
+        //     l'autre a 350°, la moyenne arithmetique vaut 180° (=
+        //     ouest) alors que la moyenne circulaire correcte vaut 0°.
+        //     On convertit donc chaque heading en vecteur unitaire
+        //     AVANT de moyenner.
+        point v_imi <- {0.0, 0.0, 0.0};
+        if not empty(ali_zone) {
+            v_imi <- mean(ali_zone collect
+                          {cos(each.heading), sin(each.heading), 0.0});
+        }
+
+        // (4) Repulsion des murs. La zone de declenchement depend du
+        //     scenario (les murs sont sur des axes differents et ont
+        //     des epaisseurs differentes).
+        //     - Nasse  : murs L/R epais de 4m -> zone de repulsion
+        //                commence a 6m du bord (= 4m mur + 2m buffer).
+        //                Si on declenche seulement a x<4 on est deja
+        //                DANS le mur, c'est trop tard.
+        //     - Defile : trottoirs T/B epais de 1.2m -> zone de
+        //                repulsion a 3.5m du bord.
+        //     L'axe oppose (Y en nasse, X en defile) ne genere pas de
+        //     repulsion (barrages humains gerent le confinement Y en
+        //     nasse, torus gere X en defile).
+        point v_wall <- {0.0, 0.0, 0.0};
+        if scenario = "nasse" {
+            float marge_x_nasse <- 6.0;
+            if location.x < marge_x_nasse                  { v_wall <- v_wall + { 1.0,  0.0, 0.0}; }
+            if location.x > route_longueur - marge_x_nasse { v_wall <- v_wall + {-1.0,  0.0, 0.0}; }
+            // Petite repulsion des barrages humains pour limiter la
+            // pression sur la police (sans empecher d'aller s'y heurter).
+            float marge_y_nasse <- 3.5;
+            if location.y < marge_y_nasse                  { v_wall <- v_wall + { 0.0,  1.0, 0.0}; }
+            if location.y > route_largeur - marge_y_nasse  { v_wall <- v_wall + { 0.0, -1.0, 0.0}; }
+        } else {
+            float marge_y_defile <- 3.5;
+            if location.y < marge_y_defile                  { v_wall <- v_wall + { 0.0,  1.0, 0.0}; }
+            if location.y > route_largeur - marge_y_defile  { v_wall <- v_wall + { 0.0, -1.0, 0.0}; }
+        }
+
+        // (5) Marche directionnelle (defile uniquement).
+        //  Un defile, c'est une foule qui AVANCE dans une direction
+        //  globale. Sans biais directionnel, les boids tournent en
+        //  rond. Ici on ajoute une force constante vers l'est (axe X
+        //  positif) avec un decalage individuel `biais_marche_deg`
+        //  (~25° d'ecart-type) pour que chaque agent zigzague un peu.
+        //  Resultat attendu : la foule entiere derive vers la droite,
+        //  sort par le bord droit et reapparait a gauche (torus),
+        //  formant une "vague" continue. C'est la remarque encadrants.
+        point v_march <- {0.0, 0.0, 0.0};
+        if scenario = "defile" {
+            // En GAMA cos/sin attendent des degres (pas des radians).
+            // Donc on passe directement biais_marche_deg.
+            v_march <- {cos(biais_marche_deg), sin(biais_marche_deg), 0.0};
+        }
+
+        // Combinaison ponderee. v3.2 : on remonte la force de
+        // repulsion des murs (mur 4.0 au lieu de 2.5) parce qu'on
+        // voyait encore des manifestants colles aux facades en demo.
+        //   - separation 3.0 : dispersion nette, pas de grappes
+        //   - cohesion   0.15: sentiment de groupe minimal
+        //   - imitation  1.2 : direction commune
+        //   - mur        4.0 : repulsion FORTE des bordures
+        //   - marche     2.0 : derive vers l'est (defile uniquement)
+        point v <- v_sep * 3.0 + v_coh * 0.15 + v_imi * 1.2 + v_wall * 4.0 + v_march * 2.0;
+
+        // ---- Mouvement reel ----------------------------------------
+        //  Probleme decouvert v3.3 : meme sans bounds:, do move clippe
+        //  la position a la shape du monde (parce que global:torus=false).
+        //  Le wrap manuel qui suivait do move ne se declenchait donc
+        //  JAMAIS en defile : tous les agents s'accumulaient au bord
+        //  droit. v3.4 : on calcule la position cible dans des variables
+        //  LOCALES, on applique le wrap X et le clamp Y AVANT d'assigner
+        //  location. Comme ça GAMA ne voit jamais de coordonnee hors-bornes.
+        //
+        //  Vitesse en defile : 0.7 m/cycle en marche, 0.4 en wander.
+        //  En nasse on conserve do move + bounds:free_space (les murs
+        //  lateraux sont reels, le clipping GAMA est notre ami ici).
+        if (v.x * v.x + v.y * v.y) < 0.0001 {
+            if scenario = "defile" {
+                // Wander manuel : on perturbe legerement le heading
+                // puis on avance.
+                heading <- heading + rnd(-15.0, 15.0);
+                float new_x <- location.x + 0.4 * cos(heading);
+                float new_y <- location.y + 0.4 * sin(heading);
+                // Wrap X (mirror): tout au bout a droite -> reapparait
+                // a gauche. Tout au bout a gauche -> reapparait a droite.
+                if new_x < 0.0              { new_x <- new_x + route_longueur; }
+                if new_x >= route_longueur  { new_x <- new_x - route_longueur; }
+                // Clamp Y : trottoirs en dur en haut et en bas.
+                if new_y < 1.5                       { new_y <- 1.5; }
+                if new_y > route_largeur - 1.5       { new_y <- route_largeur - 1.5; }
+                location <- {new_x, new_y, 0.0};
+            } else {
+                do wander speed: 0.4 amplitude: 30.0 bounds: free_space;
+            }
+        } else {
+            float h <- atan2(v.y, v.x);
+            if scenario = "defile" {
+                heading <- h;
+                float new_x <- location.x + 0.7 * cos(h);
+                float new_y <- location.y + 0.7 * sin(h);
+                if new_x < 0.0              { new_x <- new_x + route_longueur; }
+                if new_x >= route_longueur  { new_x <- new_x - route_longueur; }
+                if new_y < 1.5                       { new_y <- 1.5; }
+                if new_y > route_largeur - 1.5       { new_y <- route_largeur - 1.5; }
+                location <- {new_x, new_y, 0.0};
+            } else {
+                do move heading: h speed: 0.7 bounds: free_space;
+            }
+        }
+    }
+
+    // ---- Plan d'attaque ---------------------------------------------
+    //
+    //  Choix de cible via la fonction d'utilite U du papier
+    //  (proche + peu d'autres dessus = score eleve), puis poursuite
+    //  jusqu'a portee de frappe (DIST_HIT). On consomme de l'energie
+    //  a chaque cycle d'attaque ; si elle tombe a 0, on redevient
+    //  pacifique (epuisement physique).
+    plan attaquer_cible intention: des_attaquer priority: 3 {
+        if energie <= 0.0 {
+            // Epuisement physique : on redevient pacifique. Le plan
+            // s'arretera "naturellement" au prochain tick puisque
+            // l'intention attaquer_cible n'existera plus.
+            do transition_vers("pacifique");
+        } else {
+            // Si pas de cible (ou cible morte), on en choisit une.
+            if cible_attaque = nil or dead(cible_attaque) {
+                do choisir_cible;
+            }
+
+            if cible_attaque != nil and not dead(cible_attaque) {
+                float d <- self distance_to cible_attaque;
+                if d > DIST_HIT {
+                    // goto n'accepte pas bounds:. On clamp apres pour
+                    // garantir qu'on ne traverse pas un mur en
+                    // chargeant sur un policier qui en serait proche.
+                    do goto target: cible_attaque speed: 1.3;
+                    do clamp_loc;
+                } else {
+                    // A portee : on "tape". Pour les objets c'est gere
+                    // par leur reflex etre_attaque (qui detecte les
+                    // violents proches dont cible_attaque = self).
+                    if scenario = "defile" {
+                        do wander speed: 0.2 amplitude: 60.0;
+                    } else {
+                        do wander speed: 0.2 amplitude: 60.0 bounds: free_space;
+                    }
+                }
+                energie <- energie - 1.0;
+            } else {
+                // Aucune cible viable : wander frustre.
+                if scenario = "defile" {
+                    do wander speed: 0.8 amplitude: 60.0;
+                } else {
+                    do wander speed: 0.8 amplitude: 60.0 bounds: free_space;
+                }
+                energie <- energie - 0.5;
+            }
+        }
+    }
+
+    // Selection de la cible : fonction d'utilite U.
+    // U(c) = ln(2 + nb_autres_attaquants(c)) / d(self, c)^2
+    // Plus c'est proche, mieux c'est. Plus il y a d'autres qui
+    // attaquent la meme cible, mieux c'est (effet de meute).
+    action choisir_cible {
+        list<agent> candidats <- [];
+        if avec_objets {
+            list<objet_destructible> obj_ok <- objet_destructible
+                                                 where (not each.detruit
+                                                        and (each distance_to self) < VISION);
+            candidats <- list<agent>(policier at_distance VISION)
+                       + list<agent>(obj_ok);
+        } else {
+            candidats <- list<agent>(policier at_distance VISION);
+        }
+        if empty(candidats) {
+            do set_cible(nil);
+        } else {
+            agent meilleure  <- nil;
+            float meilleur_U <- -1.0;
+            loop c over: candidats {
+                float d  <- max([0.1, self distance_to c]);
+                int nb_a <- length((manifestant at_distance 2.0)
+                                    where (each.cible_attaque = c));
+                float U_c <- ln(2.0 + float(nb_a)) / (d * d);
+                if U_c > meilleur_U {
+                    meilleur_U <- U_c;
+                    meilleure  <- c;
+                }
+            }
+            do set_cible(meilleure);
+        }
+    }
+
+    // ---- Plan de fuite ----------------------------------------------
+    //
+    //  On s'eloigne du barycentre des policiers proches. Si aucun
+    //  policier en vue (cas typique : panique par contagion), on
+    //  wander rapide pour evacuer la zone. La fuite consomme aussi
+    //  de l'energie, sinon un agent reste en retraite indefiniment.
+    plan fuir_danger intention: des_fuir priority: 4 {
+        list<policier> pol_proches <- policier at_distance VISION;
+        if not empty(pol_proches) {
+            point centre_pol <- mean(pol_proches collect each.location);
+            float dx <- location.x - centre_pol.x;
+            float dy <- location.y - centre_pol.y;
+            float h_fuite <- atan2(dy, dx);
+            if scenario = "defile" {
+                // v3.4 : on calcule new_x/new_y et on applique le wrap
+                // X + clamp Y AVANT d'assigner location, sinon GAMA
+                // clippe a la shape du monde et le wrap ne marche pas.
+                heading <- h_fuite;
+                float new_x <- location.x + 1.7 * cos(h_fuite);
+                float new_y <- location.y + 1.7 * sin(h_fuite);
+                if new_x < 0.0              { new_x <- new_x + route_longueur; }
+                if new_x >= route_longueur  { new_x <- new_x - route_longueur; }
+                if new_y < 1.5                       { new_y <- 1.5; }
+                if new_y > route_largeur - 1.5       { new_y <- route_largeur - 1.5; }
+                location <- {new_x, new_y, 0.0};
+            } else {
+                // En nasse on conserve goto + clamp_loc.
+                float norm <- max([0.01, sqrt(dx * dx + dy * dy)]);
+                float ux <- dx / norm;
+                float uy <- dy / norm;
+                // v5.1 (S7-Test1) — CORRECTIF "fuyards bloques aux barrages".
+                // Quand un manifestant est colle a un barrage (meme y que la
+                // ligne de police), la repulsion (ux, uy) devient purement
+                // TANGENTIELLE (uy ~ 0) : l'agent glisse le long du barrage
+                // et finit pince dans un coin, immobile. On ajoute un biais
+                // vers le CENTRE du couloir (zone refuge en nasse), qui
+                // garantit une composante perpendiculaire au barrage et
+                // sort l'agent du piege. Une fois au centre, il s'eloigne
+                // des policiers, sa detresse retombe et il peut repasser
+                // pacifique (transition 4).
+                float vers_centre_y <- (route_largeur / 2.0) - location.y;
+                float by <- (abs(vers_centre_y) < 0.01)
+                            ? 0.0 : (vers_centre_y / abs(vers_centre_y));
+                point dest <- {location.x + ux * 3.0,
+                               location.y + (uy + 0.8 * by) * 3.0, 0.0};
+                dest <- {min([route_longueur - 4.5, max([4.5, dest.x])]),
+                         min([route_largeur - 0.5, max([0.5, dest.y])]),
+                         0.0};
+                do goto target: dest speed: 1.7;
+                do clamp_loc;
+            }
+        } else {
+            if scenario = "defile" {
+                heading <- heading + rnd(-30.0, 30.0);
+                float new_x <- location.x + 1.2 * cos(heading);
+                float new_y <- location.y + 1.2 * sin(heading);
+                if new_x < 0.0              { new_x <- new_x + route_longueur; }
+                if new_x >= route_longueur  { new_x <- new_x - route_longueur; }
+                if new_y < 1.5                       { new_y <- 1.5; }
+                if new_y > route_largeur - 1.5       { new_y <- route_largeur - 1.5; }
+                location <- {new_x, new_y, 0.0};
+            } else {
+                do wander speed: 1.2 amplitude: 60.0 bounds: free_space;
+            }
+        }
+        energie <- energie - 0.5;
+    }
+
+    // ---- Aspect graphique -------------------------------------------
+    aspect base {
+        rgb couleur <- (etat_label = "violent")  ? #red :
+                       ((etat_label = "retraite") ? #green : #black);
+        draw circle(0.7) color: couleur border: #darkgray;
+    }
+}
+
+
+// =====================================================================
+//  EXPERIENCE
+// =====================================================================
+experiment VEP_PFE_GUI type: gui {
+
+    parameter "Scenario"               var: scenario among: ["nasse", "defile"];
+    // v5.2 (S7-Test4) — le parametre global "attack_TH" est retire :
+    // le seuil d'attaque est maintenant tire par agent dans [0,1]
+    // (bornes ATTACK_TH_MIN/MAX reglables dans le code).
+    parameter "Nb manifestants"        var: nb_manifestants min: 50 max: 400;
+    parameter "Nb policiers"           var: nb_policiers    min: 6  max: 60;
+    parameter "Contagion emotionnelle" var: avec_contagion_emotionnelle;
+    parameter "Objets destructibles"   var: avec_objets;
+
+    // v5 (S7) — Reglages exposes pour la calibration en direct.
+    parameter "Mode declenchement"  var: MODE_DECLENCHEMENT
+              among: ["A_ou_B_ou_C", "A_ou_(B_et_C)"]    category: "Couche 3 — ordres";
+    parameter "N_SEUIL (vandalisation A)"   var: N_SEUIL  min: 1   max: 10 category: "Couche 3 — ordres";
+    parameter "RHO_SEUIL (masse critique C)" var: RHO_SEUIL min: 0.0 max: 1.0 category: "Couche 3 — ordres";
+    parameter "D_CONTACT (atteinte B, m)"   var: D_CONTACT min: 0.2 max: 3.0 category: "Couche 3 — ordres";
+    parameter "Delai hierarchique (cycles)" var: DELAI_HIERARCHIQUE min: 0 max: 120 category: "Couche 3 — ordres";
+    parameter "Cooldown ordre (cycles)"     var: COOLDOWN_ORDRE min: 0 max: 200 category: "Couche 3 — ordres";
+    // v5.2 (S7-Test4) — plus de parametre THETA_P global : seuil par agent.
+
+    output {
+ 
+        display "Manifestation" type: 2d {
+            graphics "fond" {
+                draw zone_route color: #lightgray border: #darkgray;
+            }
+            species mur                aspect: base;
+            species objet_destructible aspect: base;
+            species manifestant        aspect: base;
+            species policier           aspect: base;
+            species equipe             aspect: base transparency: 0.7;
+            species unite_arrestation  aspect: base;
+        }
+ 
+        display "Dynamique des etats" type: 2d {
+            chart "Manifestants par etat" type: series background: #white {
+                data "Pacifiques"   value: manifestant count (each.etat_label = "pacifique") color: #black;
+                data "Violents"     value: nb_violents      color: #red;
+                data "Retraite"     value: nb_retraite      color: #green;
+                data "Arrestations" value: nb_arrestations  color: #orange;
+                // v5 (S7) — courbe des arrestations de manifestants PACIFIQUES
+                // (indicateur cle de l'apport PFE : police source de violence).
+                data "Arrest. passives" value: nb_arrestations_passives color: #magenta;
+                data "Objets dets"  value: nb_objets_detruits color: #purple;
+            }
+        }
+ 
+        display "Liking police (Lt)" type: 2d {
+            chart "Appreciation envers la police" type: series background: #white {
+                data "max L"
+                     value: empty(manifestant) ? 0.0 : max(manifestant collect each.Lt_police)
+                     color: #green;
+                data "moyenne L"
+                     value: empty(manifestant) ? 0.0 : mean(manifestant collect each.Lt_police)
+                     color: #blue;
+                data "min L"
+                     value: empty(manifestant) ? 0.0 : min(manifestant collect each.Lt_police)
+                     color: #red;
+            }
+        }
+ 
+        // ============================================================
+        //  Apport PFE — indicateurs cote police (§7 du doc theorique)
+        // ============================================================
+        display "Emotions police (V2)" type: 2d {
+            chart "Stress sigma et colere gamma" type: series background: #white {
+                data "sigma moyen"
+                     value: empty(policier) ? 0.0 : mean(policier collect each.sigma)
+                     color: #orange;
+                data "sigma max"
+                     value: empty(policier) ? 0.0 : max(policier collect each.sigma)
+                     color: #darkorange;
+                data "gamma moyen"
+                     value: empty(policier) ? 0.0 : mean(policier collect each.gamma)
+                     color: #purple;
+                data "gamma max"
+                     value: empty(policier) ? 0.0 : max(policier collect each.gamma)
+                     color: #magenta;
+                data "alpha moyen"
+                     value: empty(policier) ? 0.0 : mean(policier collect each.alpha)
+                     color: #red;
+                data "alpha max"
+                     value: empty(policier) ? 0.0 : max(policier collect each.alpha)
+                     color: #darkred;
+                // v5.2 (S7-Test4) — agressivite COURANTE moyenne (calculee
+                // chaque cycle pour tous, meme en attente). Contrairement a
+                // alpha (fige a l'ordre), elle montre la tension de fond.
+                data "alpha courant moy"
+                     value: empty(policier) ? 0.0 : mean(policier collect each.alpha_courant)
+                     color: #orange;
+                // v5.2 — le seuil theta etant desormais propre a chaque
+                // policier, on trace sa MOYENNE (ligne de reference), et non
+                // plus une constante globale.
+                data "theta moyen" value: empty(policier) ? 0.0 : mean(policier collect each.theta_p)
+                     color: #gray marker: false;
+                data "seuil BEN emotion" value: SEUIL_BEN_EMOTION_POL color: #lightgray marker: false;
+            }
+        }
+
+        // v5 (S7) — Ratio de violents EN DIRECT vs seuil RHO_SEUIL de la
+        // Condition C. Permet de voir quand la masse critique est franchie.
+        display "Masse critique (Condition C)" type: 2d {
+            chart "Ratio de violents vs seuil RHO_SEUIL" type: series background: #white {
+                // v5.1 (S7-Test1) — denominateur = manifestants VIVANTS
+                // (et non nb_manifestants initial, constant), sinon le
+                // ratio est sous-estime a mesure que la foule diminue.
+                data "ratio violents"
+                     value: (length(manifestant) > 0)
+                            ? (float(nb_violents) / float(length(manifestant)))
+                            : 0.0
+                     color: #blue;
+                data "seuil RHO_SEUIL" value: RHO_SEUIL color: #gray marker: false;
+                // v5.2 (S7-Test4) — RATIO DE POLICIERS AGRESSIFS : proportion
+                // de policiers dont l'agressivite courante depasse leur propre
+                // seuil theta_p (donc susceptibles de viser une cible passive
+                // s'ils recoivent l'ordre maintenant). Indicateur cle de
+                // l'apport PFE, en regard du ratio de violents.
+                data "ratio policiers agressifs"
+                     value: empty(policier) ? 0.0 :
+                            (float(policier count (each.alpha_courant >= each.theta_p))
+                             / float(length(policier)))
+                     color: #red;
+            }
+        }
+
+        // ATTENTION : ce chart est CUMULATIF par construction (total des
+        // cycles ou chaque condition a ete vraie depuis le debut). Il est
+        // donc MONOTONE CROISSANT et ne redescend jamais — c'est normal,
+        // ce n'est pas le compteur de reset. Pour voir le reset, cf. le
+        // chart "Compteurs de duree (avec reset)" ci-dessous.
+        display "Conditions — cumul total (Couche 3)" type: 2d {
+            chart "Cycles cumules ou chaque condition est vraie"
+                  type: series background: #white {
+                data "A — vandalisation"     value: cycles_condition_A color: #brown;
+                data "B — atteinte policier" value: cycles_condition_B color: #red;
+                data "C — masse critique"    value: cycles_condition_C color: #blue;
+            }
+        }
+
+        // v5.1 (S7-Test1) — Compteurs de DUREE qui RESETTENT. Chacun monte
+        // d'un cran par cycle ou la condition tient, et RETOMBE a 0 quand
+        // la condition cesse OU quand l'ordre est emis. On agrege sur les
+        // equipes (max). La ligne DELAI_HIERARCHIQUE marque le seuil de
+        // declenchement : quand une courbe la franchit, l'ordre part et le
+        // compteur retombe (dent de scie). C'est ICI qu'on verifie le reset.
+        display "Compteurs de duree (avec reset)" type: 2d {
+            chart "Duree des conditions (reset a l'ordre)" type: series background: #white {
+                data "dur A" value: empty(equipe) ? 0 : (equipe max_of each.dur_cond_A) color: #brown;
+                data "dur B" value: empty(equipe) ? 0 : (equipe max_of each.dur_cond_B) color: #red;
+                data "dur C" value: empty(equipe) ? 0 : (equipe max_of each.dur_cond_C) color: #blue;
+                data "cooldown" value: empty(equipe) ? 0 : (equipe max_of each.cooldown_restant) color: #green;
+                data "seuil DELAI_HIERARCHIQUE" value: DELAI_HIERARCHIQUE color: #gray marker: false;
+            }
+        }
+ 
+        monitor "Cycle"            value: cycle;
+        monitor "Nb pacifiques"    value: manifestant count (each.etat_label = "pacifique");
+        monitor "Nb violents"      value: nb_violents;
+        monitor "Nb retraite"      value: nb_retraite;
+        monitor "Nb arrestations"  value: nb_arrestations;
+        monitor "  dont passives"  value: nb_arrestations_passives;
+        monitor "  ratio passives" value: (nb_arrestations > 0)
+                ? (float(nb_arrestations_passives) / float(nb_arrestations)) : 0.0;
+        monitor "Mode declenchement" value: MODE_DECLENCHEMENT;
+        monitor "Nb objets dets."  value: nb_objets_detruits;
+        monitor "Ratio violents"
+                value: (nb_manifestants > 0)
+                       ? (float(nb_violents) / float(nb_manifestants))
+                       : 0.0;
+        monitor "Sigma moyen"
+                value: empty(policier) ? 0.0 : mean(policier collect each.sigma);
+        monitor "Gamma moyen"
+                value: empty(policier) ? 0.0 : mean(policier collect each.gamma);
+        monitor "Nb policiers en intervention"
+                value: policier count (each.etat_label_p = "intervention");
+        // v5.2 (S7-Test4) — nombre de policiers "agressifs" : agressivite
+        // courante >= leur propre seuil theta_p (susceptibles de deraper).
+        monitor "Nb policiers agressifs"
+                value: policier count (each.alpha_courant >= each.theta_p);
+        monitor "  ratio agressifs"
+                value: empty(policier) ? 0.0 :
+                       (float(policier count (each.alpha_courant >= each.theta_p))
+                        / float(length(policier)));
+        monitor "Cycles cond. A" value: cycles_condition_A;
+        monitor "Cycles cond. B" value: cycles_condition_B;
+        monitor "Cycles cond. C" value: cycles_condition_C;
+    }
+}
+
+
+// =====================================================================
+//  EXPERIENCE BATCH — reproduction des experiences de la Figure 3.
+//  Balaie scenario x contagion x objets x nb_policiers (ratio = nb/200),
+//  avec 5 replications par configuration. Chaque simulation ecrit une
+//  ligne dans resultats_pfe.csv a la fin de son deroulement (DUREE_SIMU cycles).
+//  Lancer cette experience (pas la GUI) pour produire les donnees.
+// =====================================================================
+experiment Batch_PFE type: batch repeat: 5 keep_seed: false until: (cycle >= DUREE_SIMU) {
+    parameter "Scenario"     var: scenario among: ["nasse", "defile"];
+    parameter "Contagion"    var: avec_contagion_emotionnelle among: [true, false];
+    parameter "Objets"       var: avec_objets among: [true, false];
+    parameter "Nb policiers" var: nb_policiers among: [10, 12, 20, 30, 40, 50];
+    // nb_manifestants reste fixe (200) => ratio policiers-manifestants = nb_policiers / 200
+}

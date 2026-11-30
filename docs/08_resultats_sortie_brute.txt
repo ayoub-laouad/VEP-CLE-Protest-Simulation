@@ -1,0 +1,164 @@
+SENSIBILITE : 336 lignes -- plan factoriel 288 (24 cellules de 12 a 12 replications), temoin 48
+
+==========================================================================================
+ 1. AFFIRMATION CENTRALE DE L'ARTICLE -- sans contagion, la violence disparait
+==========================================================================================
+
+--- scenario NASSE  (contagion: False n=24  vs  True n=24) ---
+indicateur                       False        True       Δ%       d         p
+ratio_max_violents               0.044       0.050      12%    0.41    0.0513
+nb_violents_cumul               17.417      66.000     279%   10.17    0.0000
+cycles_violence_cumul        52960.083   55449.750       5%    0.11    0.5160
+arrestations                     5.417      46.542     759%   12.19    0.0000
+objets_detruits                 22.917      60.625     165%    5.91    0.0000
+coups                         4289.708   11249.792     162%    5.91    0.0000
+L_moy                           -0.210      -0.664     216%  -10.17    0.0000
+EmN_moy                          0.026       0.172     554%   28.52    0.0000
+
+--- scenario DEFILE  (contagion: False n=24  vs  True n=24) ---
+indicateur                       False        True       Δ%       d         p
+ratio_max_violents               0.036       0.039       9%    0.29    0.1735
+nb_violents_cumul               33.375      68.167     104%    6.36    0.0000
+cycles_violence_cumul         1314.625    2873.167     119%    3.73    0.0000
+arrestations                    30.083      65.250     117%    6.66    0.0000
+objets_detruits                  4.083       8.875     117%    2.85    0.0000
+coups                         1197.708    2391.042     100%    3.76    0.0000
+L_moy                           -0.385      -0.680      77%   -4.80    0.0000
+EmN_moy                          0.075       0.190     154%    7.33    0.0000
+
+==========================================================================================
+ 2. CONTRASTE NASSE / DEFILE  (avec contagion, plan complet)
+==========================================================================================
+
+--- nasse vs defile  (scenario: defile n=144  vs  nasse n=144) ---
+indicateur                      defile       nasse       Δ%       d         p
+ratio_max_violents               0.034       0.053      54%    1.52    0.0000
+nb_violents_cumul               54.264      53.500      -1%   -0.08    0.9582
+cycles_violence_cumul         2578.104   60411.743    2243%    3.19    0.0000
+arrestations                    50.826      31.972     -37%   -2.00    0.0000
+objets_detruits                  7.826      55.583     610%    8.90    0.0000
+coups                         1985.917   10282.688     418%    8.29    0.0000
+L_moy                           -0.601      -0.564      -6%    0.50    0.0009
+EmN_moy                          0.160       0.123     -23%   -0.98    0.0000
+
+==========================================================================================
+ 3. SENSIBILITE AUX MECANISMES NON DOCUMENTES
+==========================================================================================
+
+--- relais de contagion : attenue vs sans perte  (beta: 0.0 n=96  vs  1.0 n=96) ---
+indicateur                         0.0         1.0       Δ%       d         p
+ratio_max_violents               0.043       0.043       1%    0.04    0.1065
+nb_violents_cumul               47.677      60.156      26%    1.62    0.0000
+cycles_violence_cumul        33876.073   29031.573     -14%   -0.14    0.8273
+arrestations                    35.125      47.875      36%    1.02    0.0000
+objets_detruits                 28.875      34.240      19%    0.22    0.0088
+coups                         5570.438    6646.375      19%    0.25    0.0017
+L_moy                           -0.530      -0.629      19%   -1.49    0.0000
+EmN_moy                          0.103       0.183      78%    3.40    0.0000
+
+--- k_L : texte (8,5e-4) vs code (1,7e-3)  (k_liking: 0.00085 n=144  vs  0.0017 n=144) ---
+indicateur                     0.00085      0.0017       Δ%       d         p
+ratio_max_violents               0.041       0.046      13%    0.34    0.0004
+nb_violents_cumul               46.507      61.257      32%    2.60    0.0000
+cycles_violence_cumul        30604.167   32385.681       6%    0.05    0.0193
+arrestations                    34.354      48.444      41%    1.24    0.0000
+objets_detruits                 29.188      34.222      17%    0.21    0.0000
+coups                         5625.861    6642.743      18%    0.24    0.0000
+L_moy                           -0.525      -0.640      22%   -2.36    0.0000
+EmN_moy                          0.144       0.138      -4%   -0.14    0.2784
+
+--- detection : sur l'ETAT vs sur l'ACTE  (detection_acte: False n=144  vs  True n=144) ---
+indicateur                       False        True       Δ%       d         p
+ratio_max_violents               0.039       0.048      24%    0.64    0.0001
+nb_violents_cumul               54.160      53.604      -1%   -0.06    0.5803
+cycles_violence_cumul        21499.951   41489.896      93%    0.61    0.0007
+arrestations                    41.715      41.083      -2%   -0.05    0.5799
+objets_detruits                 31.486      31.924       1%    0.02    0.6029
+coups                         6093.285    6175.319       1%    0.02    0.6234
+L_moy                           -0.584      -0.580      -1%    0.05    0.5210
+EmN_moy                          0.142       0.141      -1%   -0.02    0.7082
+============================================================================================
+ CAMPAGNE 2 -- FIGURE 3 : effet du ratio policiers-manifestants (144 simulations)
+============================================================================================
+
+  NASSE
+    ratio  polic.       rmv   arrest.   indues   viol.cum   objets     coups    L_moy
+     0.05      10    0.0670      42.7      7.7       70.4     66.8     15419   -0.657
+     0.10      20    0.0650      47.8      7.5       72.3     67.4     15168   -0.661
+     0.15      30    0.0685      50.8      7.2       74.4     68.1     15537   -0.685
+     0.20      40    0.0696      47.9      6.4       67.6     56.2     13401   -0.667
+     0.24      48    0.0668      48.7      7.0       69.7     61.2     14083   -0.660
+     0.28      56    0.0698      50.2      8.6       68.5     60.5     13895   -0.675
+    Spearman ratio vs ratio_max_violents     rho=+0.122  p=0.3077
+    Spearman ratio vs arrestations           rho=+0.270  p=0.0219
+    Spearman ratio vs nb_violents_cumul      rho=-0.394  p=0.0006
+    Spearman ratio vs coups                  rho=-0.322  p=0.0058
+
+  DEFILE
+    ratio  polic.       rmv   arrest.   indues   viol.cum   objets     coups    L_moy
+     0.05      10    0.0473      47.0      6.4       75.2     40.5     14426   -0.660
+     0.10      20    0.0537      51.5      7.6       68.4     16.1     10008   -0.715
+     0.15      30    0.0496      65.2     14.8       75.8     12.9     10382   -0.730
+     0.20      40    0.0453      59.1     10.1       67.6      8.4      8781   -0.720
+     0.24      48    0.0449      55.6      8.8       68.2     11.2      9555   -0.739
+     0.28      56    0.0418      59.0     13.6       69.1     12.8      9724   -0.750
+    Spearman ratio vs ratio_max_violents     rho=-0.199  p=0.0934
+    Spearman ratio vs arrestations           rho=-0.003  p=0.9818
+    Spearman ratio vs nb_violents_cumul      rho=-0.421  p=0.0002
+    Spearman ratio vs coups                  rho=-0.288  p=0.0143
+
+============================================================================================
+ CAMPAGNE 3 -- CONTRIBUTION PFE : balayage du seuil de derapage theta (120 simulations)
+============================================================================================
+
+  NASSE  (police BEN, 20 policiers)
+    theta  desesc.  alpha_moy  pol.agr.max   indues  arrest.      rmv  viol.cum   sigma    L_moy  deseng.
+     0.35    False      0.112         15.0     33.5     70.2   0.0728      65.8   0.148   -0.712      0.0
+     0.35     True      0.125         12.7     21.0     57.5   0.0472      58.2   0.180   -0.606     40.7
+     0.45    False      0.123         10.7     22.3     56.7   0.0684      68.2   0.173   -0.692      0.0
+     0.45     True      0.154          9.7     16.0     42.7   0.0471      59.0   0.249   -0.608     35.2
+     0.50    False      0.134          7.0     13.2     45.2   0.0589      69.8   0.202   -0.688      0.0
+     0.50     True      0.148          6.3     10.8     37.8   0.0455      60.2   0.236   -0.587     22.2
+     0.55    False      0.146          5.2      8.2     42.2   0.0626      72.3   0.231   -0.676      0.0
+     0.55     True      0.176          3.7      7.5     27.8   0.0454      59.8   0.306   -0.581     16.3
+     0.65    False      0.337          2.0      1.0     25.8   0.0956      73.7   0.710   -0.681      0.0
+     0.65     True      0.347          1.5      0.3     16.0   0.1152      59.8   0.736   -0.569      5.5
+    Spearman theta vs max_pol_agressifs    rho=-0.969  p=0.0000
+    Spearman theta vs arrest_indues        rho=-0.943  p=0.0000
+    Spearman theta vs ratio_max_violents   rho=+0.374  p=0.0033
+    Spearman theta vs nb_violents_cumul    rho=+0.258  p=0.0464
+    Spearman theta vs L_moy                rho=+0.377  p=0.0030
+    -- desescalade OFF (n=30) vs ON (n=30) --
+      L_moy                     -0.690    -0.590     -14%    5.87    0.0000
+      ratio_max_violents         0.072     0.060     -16%   -0.47    0.0001
+      nb_violents_cumul         69.967    59.400     -15%   -3.61    0.0000
+      arrestations              48.000    36.367     -24%   -0.78    0.0041
+      arrest_indues             15.633    11.133     -29%   -0.45    0.1507
+      desengagements             0.000    23.967     nan%    2.47    0.0000
+      coups                  18219.167 16227.933     -11%   -2.67    0.0000
+
+  DEFILE  (police BEN, 20 policiers)
+    theta  desesc.  alpha_moy  pol.agr.max   indues  arrest.      rmv  viol.cum   sigma    L_moy  deseng.
+     0.35    False      0.254         18.5     40.8     55.7   0.0758      65.3   0.468   -0.766      0.0
+     0.35     True      0.257         17.7     40.2     53.2   0.0522      60.5   0.468   -0.686    145.8
+     0.45    False      0.263         12.5     24.5     48.8   0.0732      68.0   0.485   -0.759      0.0
+     0.45     True      0.294         11.3     23.3     44.0   0.0508      63.0   0.567   -0.674    122.3
+     0.50    False      0.284          9.0     16.2     38.7   0.0628      69.0   0.537   -0.750      0.0
+     0.50     True      0.291          8.0     19.0     39.0   0.0529      62.3   0.560   -0.670    100.8
+     0.55    False      0.313          5.3      7.8     29.5   0.0669      68.3   0.617   -0.745      0.0
+     0.55     True      0.334          5.0      7.7     25.8   0.0513      61.0   0.669   -0.637     75.3
+     0.65    False      0.384          1.8      2.3     17.3   0.1073      65.7   0.793   -0.750      0.0
+     0.65     True      0.397          2.0      1.8     13.2   0.1158      57.0   0.826   -0.616     32.5
+    Spearman theta vs max_pol_agressifs    rho=-0.984  p=0.0000
+    Spearman theta vs arrest_indues        rho=-0.955  p=0.0000
+    Spearman theta vs ratio_max_violents   rho=+0.394  p=0.0019
+    Spearman theta vs nb_violents_cumul    rho=-0.089  p=0.4971
+    Spearman theta vs L_moy                rho=+0.362  p=0.0045
+    -- desescalade OFF (n=30) vs ON (n=30) --
+      L_moy                     -0.754    -0.657     -13%    4.67    0.0000
+      ratio_max_violents         0.077     0.065     -16%   -0.51    0.0001
+      nb_violents_cumul         67.267    60.767     -10%   -2.27    0.0000
+      arrestations              38.000    35.033      -8%   -0.20    0.5491
+      arrest_indues             18.333    18.400       0%    0.00    0.9882
+      desengagements             0.000    95.367     nan%    3.08    0.0000
+      coups                  17682.933 16353.200      -8%   -1.16    0.0001

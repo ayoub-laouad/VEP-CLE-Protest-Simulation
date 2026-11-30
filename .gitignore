@@ -1,0 +1,37 @@
+# =====================================================================
+#  VEP-Police_BEN-Active -- fichiers exclus du depot
+# =====================================================================
+#  Principe : les DONNEES DE CAMPAGNE et les FIGURES DU MEMOIRE sont
+#  versionnees -- ce sont les resultats du travail, ils doivent survivre a
+#  la fin du stage et rester verifiables. Seuls les fichiers REGENERABLES
+#  a partir d'eux, et les artefacts d'execution, sont exclus.
+
+# --- Tableaux derives, reconstruits par les scripts d'analyse ---------
+resultats/*_fusionne.csv
+resultats/*_tableau.csv
+resultats/*.xlsx
+
+# --- Journaux de session graphique (volumineux, non necessaires) ------
+resultats/journal_*.csv
+log_detail_*.csv
+
+# --- Sorties d'execution ---------------------------------------------
+logs/
+*.log
+
+# --- Python -----------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# --- Eclipse / GAMA ---------------------------------------------------
+.settings/
+bin/
+.metadata/
+
+# --- OS ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini

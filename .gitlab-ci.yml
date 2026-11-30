@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------
+#  Integration continue -- VEP-Police_BEN-Active
+#
+#  GAMA n'est pas disponible dans les runners standards : on ne peut donc
+#  ni valider le GAML ni lancer de simulation ici. La CI se limite a ce
+#  qui est verifiable sans GAMA :
+#     - coherence statique du projet (accolades, imports, especes, colonnes)
+#     - importabilite et syntaxe des scripts d'analyse
+#     - rejeu de la chaine d'analyse sur les donnees reelles du depot
+#     - rejeu sur donnees synthetiques, qui verifie que le format de sortie
+#       de VEP_metriques.gaml et celui attendu par Python restent alignes
+# ---------------------------------------------------------------------
+
+stages:
+  - verification
+  - analyse
+
+default:
+  image: python:3.11-slim
+  before_script:
+    - python -m pip install --quiet --upgrade pip
+
+verification_projet:
+  stage: verification
+  script:
+    - python tools/verif_projet.py
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+syntaxe_python:
+  stage: verification
+  script:
+    - python -m compileall -q scripts tools
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+
+# Rejoue l'analyse publiee sur les 600 simulations versionnees dans
+# resultats/. Garantit que les chiffres de docs/08_resultats.md restent
+# reproductibles a partir du depot seul.
+analyse_donnees_reelles:
+  stage: analyse
+  script:
+    - pip install --quiet -r scripts/requirements.txt
+    - python scripts/analyser.py > analyse.txt
+    - python scripts/figures_memoire.py
+    - test -f figures/fig4_theta_derapage.pdf
+  artifacts:
+    paths:
+      - analyse.txt
+      - figures/
+    expire_in: 1 month
+  rules:
+    - if: $CI_COMMIT_BRANCH
+
+# Verifie que la chaine tient sur un jeu au format GAMA genere de zero :
+# si VEP_metriques.gaml change de colonnes, ce job casse.
+chaine_synthetique:
+  stage: analyse
+  script:
+    - pip install --quiet -r scripts/requirements.txt
+    - mkdir -p /tmp/synth && cp resultats/*.csv /tmp/synth/
+    - rm -f resultats/*.csv
+    - python tools/donnees_synthetiques.py
+    - python scripts/fusionner_resultats.py figure3
+    - python scripts/figures_figure3.py
+    - test -f figures/figure3_base.png
+    - rm -f resultats/*.csv && cp /tmp/synth/*.csv resultats/
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

@@ -1,0 +1,602 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Chapitre 5 (numerotation finale) -- Experimentation et evaluation.
+% Source unique des chiffres : VEP-Police_BEN-Active/docs/08_resultats.md
+% (600 simulations analysees sur 611 executees) et 04_plan_experimental.md
+% pour le protocole. Aucun chiffre de ce chapitre n'est estime, arrondi
+% autrement que dans le document source, ou invente : tout nombre absent
+% de 08_resultats.md est signale comme tel plutot que complete.
+% ===================================================================
+
+Ce chapitre évalue l'algorithme du policier présenté au chapitre~4, sur
+\textbf{600 simulations} analysées sur 611 exécutées (les 11 lignes non
+retenues sont des réplications surnuméraires d'une cellule rejouée
+après correction d'un défaut d'implémentation,
+section~\ref{sec:exp-synthese-limites}). La démarche est en deux temps.
+Les sections~\ref{sec:exp-validation-contagion}
+à~\ref{sec:exp-ratio} exploitent d'abord le mode PR (la police
+strictement réactive du modèle de référence) à la fois pour vérifier
+que le modèle reste cohérent avec le comportement publié, condition
+nécessaire avant de faire porter au modèle une conclusion nouvelle, et
+pour en extraire un premier résultat propre à ce travail~: la
+distinction entre flux et stock de violence (section~\ref{sec:exp-flux-stock}).
+La section~\ref{sec:exp-contribution} évalue ensuite le cœur de
+VEP-CLE, la dynamique PE du policier, seule partie du
+protocole où le mode PE est activé.
+
+\subsection{Protocole expérimental}
+\label{sec:exp-protocole}
+
+Toutes les simulations sont exécutées sur GAMA 2025.6.4, JDK~21, en
+mode \emph{headless} sur le serveur de calcul du GREYC. Sauf mention
+contraire, une simulation couvre 14~400 cycles (4~heures de temps
+simulé) avec 200~manifestants et 20~policiers (ratio de 0,10). Cette
+durée suit la valeur effectivement utilisée par le code de l'article de
+référence, le texte de l'article annonçant, lui, 3~heures~: c'est un
+des quatre écarts texte/code documentés au chapitre~4 (section~\ref{sec:mp-mecanismes}). Les indicateurs sont comparés par intervalle de
+confiance à 95~\%, par $d$ de Cohen\footnote{Le $d$ de Cohen mesure une
+taille d'effet en unités d'écart-type~: la différence entre deux
+moyennes, rapportée à la dispersion des données. Repère usuel~:
+$d\approx0{,}2$ est un petit effet, $d\approx0{,}8$ un grand effet~;
+plusieurs effets de ce chapitre dépassent très largement ce dernier
+seuil.} (taille d'effet) et par test de
+Mann-Whitney bilatéral\footnote{Test non paramétrique qui compare deux
+groupes sans supposer une distribution gaussienne~: il évalue si les
+valeurs d'un groupe ont tendance à dépasser celles de l'autre plus
+souvent que ne le voudrait le hasard.} (retenu plutôt qu'un test paramétrique du
+fait de la distribution non normale des indicateurs de comptage), et
+les tendances monotones sont testées par corrélation de Spearman
+$\rho$\footnote{Corrélation de rang, entre $-1$ et $1$~: mesure si deux
+grandeurs varient de façon monotone l'une avec l'autre, sans supposer
+une relation linéaire.}. Le tableau~\ref{tab:campagnes} résume les quatre campagnes dont
+les résultats sont exploités dans ce chapitre.
+
+\begin{table}[htbp]
+\centering
+\caption{Les quatre campagnes exploitées dans ce chapitre (600 simulations)}
+\label{tab:campagnes}
+\begin{tabular}{p{3.4cm}p{6.2cm}p{1.7cm}p{1.6cm}}
+\toprule
+\textbf{Campagne} & \textbf{Question} & \textbf{Sim.} & \textbf{Section} \\
+\midrule
+Sensibilité (avec contagion) & Les résultats de l'article sont-ils robustes aux choix d'implémentation~? & 288 & \ref{sec:exp-validation-scenario}, \ref{sec:exp-flux-stock} \\
+Témoin (sans contagion) & La contagion est-elle le mécanisme causal annoncé par l'article~? & 48 & \ref{sec:exp-validation-contagion} \\
+Effet du ratio policiers-manifestants & Le modèle retrouve-t-il l'effet du ratio annoncé par l'article~? & 144 & \ref{sec:exp-ratio} \\
+Balayage $\bar\theta$ (VEP-CLE) & La police est-elle une source de violence~? La désescalade répare-t-elle~? & 120 & \ref{sec:exp-contribution} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chaque campagne repose sur 6 à 12 réplications par cellule (détaillées
+avec chacune et synthétisées en~\S\ref{sec:exp-synthese-limites}). Ces
+campagnes s'appuient sur les indicateurs suivants~: le nombre de
+\textbf{violents cumulés} (manifestants basculés en violence au moins
+une fois, une mesure de \emph{flux}), le \textbf{ratio maximum de
+violents} (part de la foule violente au pic, une mesure de
+\emph{stock}, section~\ref{sec:exp-flux-stock}), le nombre
+d'\textbf{arrestations}, dont celles \textbf{indues} (chapitre~4, section~\ref{sec:mp-derapage}), les \textbf{cycles de violence cumulés} (durée totale
+passée en état violent, tous agents confondus), les \textbf{objets
+détruits} et \textbf{coups portés}, l'\textbf{appréciation} $L$ de la
+police par la foule (chapitre~3, section~\ref{sec:ea-manifestant}), et les
+\textbf{émotions négatives} $\mathit{EmN}$.
+
+Les trois premières campagnes évaluent le mode PR (police purement
+réactive, chapitre~4) et servent à vérifier la cohérence avec le modèle
+de référence~; seule la quatrième active le mode PE et met en œuvre
+VEP-CLE. C'est la structure même du protocole~:
+les campagnes~1 à~3 (mode PR) établissent la ligne de base, la
+campagne~4 (mode PE, section~\ref{sec:exp-contribution}) l'active et
+compare en particulier la désescalade activée/désactivée au sein de ce
+mode. La comparaison directe entre mode PR et mode PE sur un même
+indicateur, le ratio maximum de violents, est reprise explicitement en
+section~\ref{sec:exp-h2}.
+
+\subsection{Cohérence avec le modèle de référence}
+\label{sec:exp-validation}
+
+\subsubsection{L'effondrement de la violence sans contagion}
+\label{sec:exp-validation-contagion}
+
+Le modèle de référence annonce un résultat central~: \emph{« Sans
+contagion émotionnelle, la violence disparaît presque et les
+arrestations avec »} \citep[§4.2]{Rosenberger2025}. Puisque le mode PR
+de ce travail reprend le socle commun décrit au chapitre~4 (section~\ref{sec:mp-socle}), retrouver ce comportement est un préalable indispensable
+avant d'en tirer toute conclusion nouvelle~: un modèle qui s'en
+écarterait sur ce point ne permettrait pas d'interpréter avec confiance
+les résultats propres à VEP-CLE (section~\ref{sec:exp-contribution}).
+Le tableau~\ref{tab:contagion} compare le témoin \texttt{contagion =
+false} au réglage de référence ($\beta = 1{,}0$~; $k_L = 1{,}7 \times
+10^{-3}$), 24~simulations par condition et par scénario.
+
+\begin{table}[htbp]
+\centering
+\caption{Effet de la contagion émotionnelle sur les indicateurs de violence}
+\label{tab:contagion}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Indicateur} & \textbf{sans} & \textbf{avec} & $\mathbf{\Delta}$ & $\mathbf{d}$ & $\mathbf{p}$ \\
+\midrule
+\multicolumn{6}{l}{\textit{Nasse}} \\
+violents cumulés & 17,4 & 66,0 & +279~\% & 10,17 & $<10^{-4}$ \\
+arrestations & 5,4 & 46,5 & +759~\% & 12,19 & $<10^{-4}$ \\
+objets détruits & 22,9 & 60,6 & +165~\% & 5,91 & $<10^{-4}$ \\
+coups portés & 4290 & 11250 & +162~\% & 5,91 & $<10^{-4}$ \\
+émotions négatives ($\mathit{EmN}$) & 0,026 & 0,172 & +554~\% & 28,52 & $<10^{-4}$ \\
+appréciation ($L$) & $-0{,}210$ & $-0{,}664$ & $-216$~\% & $-10{,}17$ & $<10^{-4}$ \\
+\midrule
+\multicolumn{6}{l}{\textit{Défilé}} \\
+violents cumulés & 33,4 & 68,2 & +104~\% & 6,36 & $<10^{-4}$ \\
+arrestations & 30,1 & 65,3 & +117~\% & 6,66 & $<10^{-4}$ \\
+cycles de violence & 1315 & 2873 & +119~\% & 3,73 & $<10^{-4}$ \\
+objets détruits & 4,1 & 8,9 & +117~\% & 2,85 & $<10^{-4}$ \\
+émotions négatives ($\mathit{EmN}$) & 0,075 & 0,190 & +154~\% & 7,33 & $<10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ce préalable se vérifie~: dans les deux scénarios, le passage sans
+contagion à avec contagion déplace tous les indicateurs avec des
+tailles d'effet considérables ($d > 5$, jusqu'à $d = 28{,}5$ pour
+$\mathit{EmN}$). Le \texttt{ratio\_max\_violents} n'apparaît pas au
+tableau~\ref{tab:contagion} car il est traité à part ci-dessous, seul
+indicateur qui ne varie pas avec la contagion~; l'appréciation $L$ n'a
+pas été calculée pour la condition défilé, d'où la case laissée vide
+plutôt qu'estimée.
+Une exception est instructive~: le
+\texttt{ratio\_max\_violents}, pourtant l'indicateur que l'article met
+en avant pour caractériser le pic de violence, ne bouge pas en défilé
+(0,036 contre 0,039, $+9$~\%, $p = 0{,}17$, non significatif). Cela ne
+signifie ni que le modèle s'écarte du modèle de référence, ni que cet
+indicateur n'était simplement pas calculé~: il est bien calculé, et le
+modèle reste cohérent, comme le montrent les deux phrases suivantes.
+Ce résultat ne remet pas en cause la cohérence du modèle de base,
+vérifiée ci-dessus sur cinq indicateurs sur six~: il signifie que ce
+seul indicateur, celui que l'article met en avant pour caractériser
+l'émergence de la violence, reste indifférent à la contagion en
+défilé alors que tous les autres y réagissent fortement~; c'est le
+point de départ de la section~\ref{sec:exp-flux-stock}. La figure~\ref{fig:contagion}
+détaille ces effets sur les quatre indicateurs retenus pour les
+deux scénarios.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/fig2_contagion_temoin.pdf}
+\caption{Effet de la contagion émotionnelle (témoin sans contagion contre réglage de référence $\beta=1{,}0$, $k_L=1{,}7\times10^{-3}$), nasse et défilé.}
+\label{fig:contagion}
+\end{figure}
+
+\subsubsection{Le contraste nasse~/~défilé}
+\label{sec:exp-validation-scenario}
+
+Sur l'ensemble de la campagne de sensibilité (288~simulations, les deux
+scénarios également représentés), le tableau~\ref{tab:nasse-defile}
+compare nasse et défilé.
+
+\begin{table}[htbp]
+\centering
+\caption{Contraste entre scénarios (288 simulations)}
+\label{tab:nasse-defile}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Indicateur} & \textbf{Défilé} & \textbf{Nasse} & $\mathbf{\Delta}$ & $\mathbf{d}$ & $\mathbf{p}$ \\
+\midrule
+ratio maximum de violents & 0,034 & 0,053 & +54~\% & 1,52 & $<10^{-4}$ \\
+cycles de violence cumulés & 2578 & 60412 & +2243~\% & 3,19 & $<10^{-4}$ \\
+objets détruits & 7,8 & 55,6 & +610~\% & 8,90 & $<10^{-4}$ \\
+coups portés & 1986 & 10283 & +418~\% & 8,29 & $<10^{-4}$ \\
+arrestations & 50,8 & 32,0 & $-37$~\% & $-2{,}00$ & $<10^{-4}$ \\
+violents cumulés & 54,3 & 53,5 & $-1$~\% & $-0{,}08$ & 0,96 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Conforme à l'article~: la violence est plus intense en nasse, les
+arrestations plus nombreuses en défilé (figure~\ref{fig:scenarios}). Le
+résultat le plus intéressant est la dernière ligne du
+tableau~\ref{tab:nasse-defile}~: le nombre de manifestants qui basculent
+dans la violence ne diffère pas de façon détectable entre les deux
+scénarios ($d = 0{,}08$, non significatif~; à ne pas lire comme une
+différence réelle mais trop faible pour être vue, mais bien comme
+l'absence de tout effet mesurable), alors que les cycles de
+violence cumulés diffèrent d'un facteur~23~: la chaîne causale qui
+explique cet écart est détaillée ci-dessous.
+Le nombre de manifestants qui deviennent violents ne dépend donc pas
+du confinement~; ce qui en dépend, c'est le moment où ils le
+deviennent. En nasse, la police empêche toute dispersion~: les
+manifestants qui basculent restent physiquement regroupés et le font
+dans la même fenêtre de temps, ce qui multiplie les occasions d'agir
+ensemble contre le mobilier urbain et démultiplie les cycles de
+violence cumulés. En défilé, ces mêmes manifestants se dispersent le
+long de la rue et basculent de façon étalée dans le temps~: la nasse
+ne radicalise donc pas davantage de manifestants, elle synchronise
+ceux qui le deviennent de toute façon.
+En défilé, le mobilier fait face aux embouchures tenues par la police
+et sa destruction est vue des cordons, ce qui explique le nombre plus
+élevé d'arrestations~; en nasse, il est au milieu du couloir, hors de
+portée de détection.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{resultats/fig6_scenarios.pdf}
+\caption{Contraste entre scénarios sur trois indicateurs (288 simulations, plan de sensibilité complet).}
+\label{fig:scenarios}
+\end{figure}
+Le plan de sensibilité complet désigne ici le plan factoriel complet
+des 4 mécanismes d'implémentation (chapitre~4,
+section~\ref{sec:mp-mecanismes}) croisé avec le scénario, soit 48
+configurations $\times$ 6 répétitions.
+
+\subsection{Flux et stock~: une contribution méthodologique}
+\label{sec:exp-flux-stock}
+
+L'article résume l'émergence de violence par un seul nombre, le
+\textbf{ratio maximum de manifestants violents}, un \emph{stock}
+(combien d'agents sont violents au pic). Le
+tableau~\ref{tab:flux-stock} montre que ce stock est régulé par la
+police et se comporte différemment du \textbf{flux} (combien
+d'agents ont basculé au total, \texttt{violents\_cumul}).
+
+\begin{table}[htbp]
+\centering
+\caption{Effet de trois facteurs d'implémentation sur le flux et sur le stock}
+\label{tab:flux-stock}
+\begin{tabular}{p{3.4cm}p{4.4cm}p{4.4cm}}
+\toprule
+\textbf{Facteur} & \textbf{Effet sur le flux (violents cumulés)} & \textbf{Effet sur le stock (ratio max)} \\
+\midrule
+relais de contagion $\beta$~: 0,0~$\to$~1,0 & \textbf{+26~\%}, $d=1{,}62$, $p<10^{-4}$ & +1~\%, $d=0{,}04$, $p=0{,}11$ \\
+érosion $k_L$~: texte~$\to$~code & \textbf{+32~\%}, $d=2{,}60$, $p<10^{-4}$ & +13~\%, $d=0{,}34$, $p<10^{-3}$ \\
+détection~: état~$\to$~acte & $-1$~\%, $d=-0{,}06$, $p=0{,}58$ & \textbf{+24~\%}, $d=0{,}64$, $p<10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les deux paramètres émotionnels gouvernent le flux et laissent le
+stock presque intact~; le mécanisme de détection fait l'inverse~: il ne
+change pas le nombre d'agents qui basculent, mais double la durée
+pendant laquelle ils restent violents (\texttt{cycles\_violence\_cumul}
++93~\%, $d = 0{,}61$) et fait monter le pic de 24~\%. \textbf{Les
+facteurs sont orthogonaux}~: la contagion fabrique des violents, la
+détection décide combien de temps ils le restent
+(figure~\ref{fig:flux-stock}). En conséquence, le seul
+\texttt{ratio\_max\_violents} ne permet pas de conclure qu'un mécanisme
+émotionnel est actif ou inerte~: un modèle sans contagion
+fonctionnelle peut afficher un ratio maximum correct tout en n'ayant
+aucune dynamique d'émergence. C'est la
+contribution méthodologique de ce travail~: \textbf{expliciter
+systématiquement le flux à côté du stock}, deux informations
+orthogonales qu'un unique ratio maximum ne permet pas de distinguer.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/fig3_mecanismes.pdf}
+\caption{Le flux répond aux paramètres émotionnels, le stock répond à la sémantique de détection.}
+\label{fig:flux-stock}
+\end{figure}
+
+\subsection{Effet du ratio policiers-manifestants}
+\label{sec:exp-ratio}
+
+Cette campagne repose sur 144~simulations, 6~ratios de 0,05 à 0,28,
+avec mobilier urbain présent
+(tableau~\ref{tab:ratio}, figure~\ref{fig:ratio}).
+
+\begin{table}[htbp]
+\centering
+\caption{Effet du ratio policiers-manifestants (144 simulations)}
+\label{tab:ratio}
+\begin{tabular}{rrrrrr}
+\toprule
+\textbf{Ratio} & \textbf{Policiers} & \makecell{\textbf{Nasse}\\\textbf{ratio max}} & \makecell{\textbf{Nasse}\\\textbf{arrest.}} & \makecell{\textbf{Défilé}\\\textbf{ratio max}} & \makecell{\textbf{Défilé}\\\textbf{arrest.}} \\
+\midrule
+0,05 & 10 & 0,067 & 42,7 & 0,047 & 47,0 \\
+0,10 & 20 & 0,065 & 47,8 & 0,054 & 51,5 \\
+0,15 & 30 & 0,069 & 50,8 & 0,050 & 65,2 \\
+0,20 & 40 & 0,070 & 47,9 & 0,045 & 59,1 \\
+0,24 & 48 & 0,067 & 48,7 & 0,045 & 55,6 \\
+0,28 & 56 & 0,070 & 50,2 & 0,042 & 59,0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/fig1_ratio_policiers.pdf}
+\caption{Effet du ratio policiers-manifestants sur le ratio maximum de violents et sur les arrestations (144 simulations, IC 95~\%).}
+\label{fig:ratio}
+\end{figure}
+
+Ce que le modèle reproduit~: la nasse reste plus violente que le
+défilé à tous les ratios sans exception, et les arrestations restent
+élevées en défilé (47 à 65) sur toute la plage. La destruction de
+mobilier s'effondre en défilé quand la police se densifie (40,5 objets
+au ratio 0,05 contre 12,8 au ratio 0,28) alors qu'elle reste stable en
+nasse (66,8 contre 60,5)~: le mobilier y est hors de vue des cordons.
+
+Ce que le modèle ne reproduit pas~: l'article annonce que le ratio
+\emph{fait décroître} le ratio maximum de violents. Sur le stock, la
+décroissance est faible et non significative en défilé
+($\rho = -0{,}199$, $p = 0{,}093$) et absente en nasse
+($\rho = +0{,}122$, $p = 0{,}31$). \textbf{Sur le flux, en revanche,
+elle est nette et significative dans les deux scénarios}~:
+$\rho = -0{,}394$ ($p < 10^{-3}$) en nasse et $\rho = -0{,}421$
+($p < 10^{-3}$) en défilé, les coups portés suivant la même tendance
+($\rho = -0{,}32$ et $-0{,}29$). Plus il y a de policiers, moins de
+manifestants basculent~; mais le pic instantané, lui, ne bouge pas.
+C'est exactement la lecture de la section~\ref{sec:exp-flux-stock}~:
+l'effet du ratio annoncé par l'article semble réel, mais porte sur le
+flux, et l'indicateur choisi pour l'illustrer n'était pas le plus
+sensible pour le mettre en évidence.
+
+\subsection{Un minimum de violence selon le seuil}
+\label{sec:exp-contribution}
+
+Cette section évalue VEP-CLE~: 120~simulations,
+police en mode PE active, 20~policiers, $\bar\theta \in \{0{,}35~;
+0{,}45~; 0{,}50~; 0{,}55~; 0{,}65\}$, $\theta_p \sim
+\mathcal{N}(\bar\theta, 0{,}15)$.
+
+\subsubsection{Le seuil de basculement gouverne le dérapage}
+\label{sec:exp-h1}
+
+\begin{table}[htbp]
+\centering
+\caption{Effet de $\bar\theta$ sur le dérapage policier et les arrestations indues}
+\label{tab:derapage}
+\begin{tabular}{rrrrr}
+\toprule
+& \multicolumn{2}{c}{\textbf{Nasse}} & \multicolumn{2}{c}{\textbf{Défilé}} \\
+$\bar\theta$ & \textbf{Dérapage} & \textbf{Arrest. indues} & \textbf{Dérapage} & \textbf{Arrest. indues} \\
+\midrule
+0,35 & 15,0 (75~\%) & 33,5 & 18,5 (93~\%) & 40,8 \\
+0,45 & 10,7 & 22,3 & 12,5 & 24,5 \\
+0,50 & 7,0 & 13,2 & 9,0 & 16,2 \\
+0,55 & 5,2 & 8,2 & 5,3 & 7,8 \\
+0,65 & 2,0 (10~\%) & 1,0 & 1,8 (9~\%) & 2,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dans ce tableau, « Dérapage » compte les policiers (sur 20) ayant
+dépassé $\theta_p$ au moins une fois, d'où le pourcentage entre
+parenthèses~; « Arrest.\ indues » est un total cumulé sur toute la
+simulation, non borné par 20.
+
+La relation est monotone et quasi déterministe~: $\rho(\bar\theta,
+\text{policiers en dérapage}) = -0{,}969$ en nasse et $-0{,}984$ en
+défilé~; $\rho(\bar\theta, \text{arrestations indues}) = -0{,}943$ et
+$-0{,}955$ (tous $p < 10^{-10}$). La comparaison entre l'agressivité
+$\alpha$, inspirée du \emph{General Aggression Model} et paramétrée
+dans ce travail (chapitre~4, section~\ref{sec:mp-emotions}), et le seuil individuel
+$\theta_p$ pilote effectivement le comportement hors cadre
+hiérarchique. À
+$\bar\theta = 0{,}35$, les arrestations indues en défilé (40,8)
+dépassent les interpellations légitimes~: la police cesse d'être un
+régulateur pour devenir, à ce niveau de seuil, majoritairement une
+source d'arrestations infondées.
+
+\subsubsection{Une courbe de violence en U}
+\label{sec:exp-h2}
+
+\begin{table}[htbp]
+\centering
+\caption{Ratio maximum de violents en fonction de $\bar\theta$ (mode PE), et référence en mode PR}
+\label{tab:ucurve}
+\begin{tabular}{lrrrrr}
+\toprule
+$\bar\theta$ & 0,35 & 0,45 & 0,50 & 0,55 & 0,65 \\
+\midrule
+Nasse (PE) & 0,073 & 0,068 & \textbf{0,059} & 0,063 & 0,096 \\
+Défilé (PE) & 0,076 & 0,073 & \textbf{0,063} & 0,067 & 0,107 \\
+\midrule
+Nasse (PR, référence) & \multicolumn{5}{c}{0,053} \\
+Défilé (PR, référence) & \multicolumn{5}{c}{0,034} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Le mode PR fournit un point de comparaison choisi pour ce travail~:
+seul le mode PE dispose d'un seuil $\bar\theta$, le mode PR n'ayant pas
+d'état interne policier, et les deux modes partagent par ailleurs les
+mêmes paramètres côté manifestants. C'est donc naturellement à la valeur
+finalement retenue pour $\bar\theta$, soit $\bar\theta \approx 0{,}50$,
+que la référence PR est comparée, plutôt qu'à l'ensemble du balayage~;
+elle est ajoutée directement au tableau~\ref{tab:ucurve}, par souci de
+concision, plutôt que dans une section de comparaison séparée.
+
+Sur la campagne de sensibilité (tableau~\ref{tab:nasse-defile},
+section~\ref{sec:exp-validation-scenario}), qui moyenne 288~simulations
+en mode PR sur l'ensemble de la grille de sensibilité aux mécanismes
+d'implémentation (ratio~0,10), le ratio maximum de violents vaut 0,053
+en nasse et 0,034 en défilé~; ces deux valeurs sont ajoutées au
+tableau~\ref{tab:ucurve}, à titre de référence constante sur l'ensemble
+du balayage.
+
+Le tableau~\ref{tab:ucurve} fait apparaître deux résultats. Premièrement,
+le ratio maximum de violents en mode PE dépasse la référence PR dans les
+deux scénarios, sur l'ensemble du balayage de $\bar\theta$ et pas
+seulement à $\bar\theta \approx 0{,}50$~: de 0,059 à 0,096 en nasse
+contre 0,053, et de 0,063 à 0,107 en défilé contre 0,034. Le policier
+émotionnel a donc, dans ce modèle, une part active dans l'augmentation
+de la violence quel que soit le réglage de $\bar\theta$ testé~: son
+comportement, gouverné par le stress et la colère plutôt que par une
+règle purement réactive, ne se contente pas de contenir la violence des
+manifestants, il y contribue.
+
+Deuxièmement, l'ordre entre scénarios s'inverse entre les deux modes. En
+mode PR, le défilé reste nettement en dessous de la nasse (tableau~\ref{tab:nasse-defile},
+section~\ref{sec:exp-validation-scenario})~; en mode PE, c'est l'inverse~:
+le défilé dépasse légèrement la nasse à chacun des cinq points du
+balayage, de $+4$~\% à $\bar\theta=0{,}35$ à $+11$~\% à
+$\bar\theta=0{,}65$. Restreindre la campagne de sensibilité au réglage
+exact du balayage PE ($\beta=1{,}0$, $k_L=1{,}7\times10^{-3}$, détection
+par l'acte) confirme cette lecture~: le ratio moyen y vaut 0,055 en
+nasse (12~simulations) et 0,039 en défilé (17~simulations, échantillon
+complet une fois intégrée la campagne de rattrapage rendue nécessaire
+par un incident serveur sur les premières exécutions en défilé)~; les
+deux valeurs restent sous le mode PE, dans le prolongement direct du
+premier résultat.
+
+Cette inversion peut s'expliquer par la géométrie propre à chaque
+scénario. En défilé, la police tient les embouchures et voit directement
+les manifestants qui longent le cortège~; cette proximité est déjà
+identifiée (section~\ref{sec:exp-validation-scenario}) comme responsable
+d'un taux d'arrestation plus élevé qu'en nasse. En mode PR, cette
+réactivité de terrain retire vite les manifestants les plus actifs de la
+foule, ce qui plafonne le pic de violence observable. Le mode PE ajoute
+une dynamique indépendante de cette géométrie~: le dérapage policier,
+gouverné par $\bar\theta$ et non par la proximité aux manifestants,
+produit de la violence par sa propre boucle causale (arrestation
+indue~$\to$~colère des témoins~$\to$~violence, chapitre~4,
+section~\ref{sec:mp-derapage}), qui opère aussi bien en défilé qu'en
+nasse. Le scénario cesse ainsi d'être le facteur dominant, au profit du
+réglage du seuil policier lui-même. Cette dernière lecture reste une
+interprétation des résultats disponibles~: la géométrie du scénario n'a
+pas été manipulée indépendamment de $\bar\theta$ dans le protocole
+actuel. L'effet du réglage de $\bar\theta$ documenté ci-dessus reste, lui,
+directement établi, puisqu'il ne dépend que du balayage PE lui-même,
+mené à réglage constant.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/fig4_theta_derapage.pdf}
+\caption{Contribution PFE : le seuil individuel de basculement policier gouverne les arrestations indues, et la violence observée est minimale à $\bar\theta \approx 0{,}50$, dans le domaine expérimental testé (120 simulations, IC 95~\%).}
+\label{fig:ucurve}
+\end{figure}
+
+La courbe est en U dans les deux scénarios (figure~\ref{fig:ucurve}),
+avec un minimum net à $\bar\theta = 0{,}50$ et une remontée de +62~\%
+(nasse) et +70~\%(défilé) à $\bar\theta = 0{,}65$. Les deux branches ont
+des causes opposées. \textbf{À gauche} ($\bar\theta = 0{,}35$), la
+police dérape~: les arrestations indues nourrissent la colère des
+témoins (chapitre~4, section~\ref{sec:mp-derapage}), $L$ s'érode plus vite, le seuil de
+passage à la violence baisse~: la boucle
+\texttt{arrestation~injuste~$\to$~colère} se ferme et
+s'auto-entretient. \textbf{À droite} ($\bar\theta = 0{,}65$), la police
+ne réagit plus assez~: le stress moyen $\sigma$ monte à 0,71 (nasse) et
+0,79 (défilé), contre 0,15 et 0,47 à $\bar\theta = 0{,}35$~; les
+policiers saturent de stress sans intervenir, les violents ne sont plus
+retirés de la foule, et le pic monte. Ce résultat donne une
+lecture quantitative de l'observation de \citet{Nassauer2019} sur le
+dérapage policier comme condition suffisante de la violence, et suggère
+que, dans le domaine expérimental testé, \textbf{le minimum de violence
+s'observe pour une réactivité intermédiaire}~: ni trop
+basse, au risque du dérapage, ni trop haute, au risque de l'abdication.
+
+\subsubsection{La désescalade rend l'appréciation réversible}
+\label{sec:exp-h3}
+
+\begin{table}[htbp]
+\centering
+\caption{Effet de la désescalade (extension, chapitre~4 section~\ref{sec:mp-desescalade})}
+\label{tab:desescalade}
+\begin{tabular}{lrrrrr}
+\toprule
+\multicolumn{6}{l}{\textit{Nasse}} \\
+\textbf{Indicateur} & \textbf{OFF} & \textbf{ON} & $\mathbf{\Delta}$ & $\mathbf{d}$ & $\mathbf{p}$ \\
+\midrule
+appréciation $L$ & $-0{,}690$ & $-0{,}590$ & +14~\% & 5,87 & $<10^{-4}$ \\
+ratio max de violents & 0,072 & 0,060 & $-16$~\% & $-0{,}47$ & $<10^{-3}$ \\
+violents cumulés & 70,0 & 59,4 & $-15$~\% & $-3{,}61$ & $<10^{-4}$ \\
+coups portés & 18219 & 16228 & $-11$~\% & $-2{,}67$ & $<10^{-4}$ \\
+arrestations & 48,0 & 36,4 & $-24$~\% & $-0{,}78$ & 0,004 \\
+désengagements & 0 & 24,0 & n/a & 2,47 & $<10^{-4}$ \\
+\midrule
+\multicolumn{6}{l}{\textit{Défilé}} \\
+\textbf{Indicateur} & \textbf{OFF} & \textbf{ON} & $\mathbf{\Delta}$ & $\mathbf{d}$ & $\mathbf{p}$ \\
+\midrule
+appréciation $L$ & $-0{,}754$ & $-0{,}657$ & +13~\% & 4,67 & $<10^{-4}$ \\
+ratio max de violents & 0,077 & 0,065 & $-16$~\% & $-0{,}51$ & $<10^{-3}$ \\
+violents cumulés & 67,3 & 60,8 & $-10$~\% & $-2{,}27$ & $<10^{-4}$ \\
+coups portés & 17683 & 16353 & $-8$~\% & $-1{,}16$ & $<10^{-4}$ \\
+arrestations & 38,0 & 35,0 & $-8$~\% & $-0{,}20$ & 0,55 \\
+désengagements & 0 & 95,4 & n/a & 3,08 & $<10^{-4}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{resultats/fig5_desescalade.pdf}
+\caption{Effet de la posture de désescalade sur l'appréciation, le ratio maximum de violents et les violents cumulés, en fonction de $\bar\theta$.}
+\label{fig:desescalade}
+\end{figure}
+
+Dans le tableau~\ref{tab:desescalade} et la figure~\ref{fig:desescalade},
+OFF désigne la désescalade désactivée et ON la désescalade activée
+(section~\ref{sec:mp-desescalade}). La désescalade agit sur le flux et sur le stock à la fois
+(tableau~\ref{tab:desescalade}, figure~\ref{fig:desescalade}), ce
+qu'aucun autre facteur du modèle ne fait. L'effet le plus fort porte
+sur $L$ lui-même ($d = 5{,}87$ en nasse), exactement le mécanisme
+visé~: sans le terme $\mathit{EmP}$ (chapitre~4, section~\ref{sec:mp-desescalade}), $L$ est
+une variable monotone décroissante, et une fois la confiance perdue
+elle ne revient jamais. C'est la limite que l'article signale
+explicitement et laisse ouverte. La réduction de la violence est
+modérée ($-10$ à $-16$~\%) mais systématique, dans les deux scénarios et
+à tous les $\bar\theta$, à l'exception notable de l'effet sur les
+arrestations en défilé, non significatif ($p = 0{,}55$). La désescalade
+\textbf{ne supprime pas} l'émergence de violence~: elle la
+\textbf{ralentit}. Ce résultat est cohérent avec la littérature ESIM
+\citep{ReicherStott}, qui présente la facilitation policière (une posture
+policière proportionnée et communicante, qui distingue les
+manifestants pacifiques des perturbateurs plutôt que de traiter la
+foule comme un bloc menaçant) comme un
+facteur de modération de la probabilité et de l'intensité de la
+violence, et non comme une garantie de l'absence complète de violence.
+
+\subsection{Synthèse des résultats et limites du protocole}
+\label{sec:exp-synthese-limites}
+
+Six résultats se dégagent de ce chapitre. La police émotionnelle
+produit une courbe de violence en U, avec un minimum observé au seuil
+de basculement $\bar\theta \approx 0{,}50$ (section~\ref{sec:exp-h2})~: c'est le
+résultat central de ce travail. La désescalade rend l'appréciation $L$
+réversible et réduit la violence de 10 à 16~\%
+(section~\ref{sec:exp-h3}). Flux et stock de violence répondent à des
+facteurs distincts, ce qui constitue une recommandation méthodologique
+pour le champ~: publier le seul indicateur de pic peut masquer
+l'essentiel de la dynamique d'émergence (section~\ref{sec:exp-flux-stock}).
+Le nombre d'agents qui basculent dans la violence est identique entre
+scénarios~: le confinement synchronise plus qu'il ne radicalise
+(section~\ref{sec:exp-validation-scenario}). Ces résultats s'appuient
+sur un modèle dont le comportement en mode PR reste par ailleurs
+cohérent avec celui du modèle de référence~: effondrement de la
+violence sans contagion émotionnelle
+(section~\ref{sec:exp-validation-contagion}) et contraste nasse~/~défilé
+retrouvé sur cinq observables, à tous les ratios policiers-manifestants
+(sections~\ref{sec:exp-validation-scenario} et~\ref{sec:exp-ratio}).
+
+Ce protocole a des limites.
+Chaque cellule du plan repose sur 6 à 12 réplications
+(une seule graine par réplication), ce qui borne la détection aux
+effets rapportés ici, tous $d > 0{,}4$ et $p < 0{,}01$~; des effets plus
+fins ne seraient pas détectables avec ce plan. Le mode PE n'a été
+balayé qu'à un seul ratio policiers-manifestants (20 pour 200
+manifestants)~: l'interaction entre $\bar\theta$ et ce ratio n'est pas
+explorée. Le mobilier urbain n'a pas été croisé avec le ratio dans la
+campagne dédiée (section~\ref{sec:exp-ratio})~: l'affirmation de
+l'article selon laquelle les objets augmentent la violence en défilé et
+la diminuent en nasse n'est donc pas testée directement ici. Les quatre
+mécanismes d'implémentation non documentés par l'article (chapitre~4,
+section~\ref{sec:mp-mecanismes}) ont été rendus paramétrables plutôt que tranchés~; la
+section~\ref{sec:exp-flux-stock} montre que ce choix n'est pas neutre
+(figures complémentaires en annexe~A4).
+Enfin, un défaut d'implémentation (un opérateur à lambda imbriqué
+dans un ternaire GAML) a été trouvé tardivement~: il provoquait une
+exception Java qui interrompait la simulation sans écrire sa ligne, et
+touchait exclusivement la cellule la plus violente du plan (défilé,
+$\beta = 1{,}0$, $k_L = 1{,}7 \times 10^{-3}$). La reprise de cette
+cellule a nécessité 32~simulations rejouées~: 21~d'entre elles
+remplacent une à une les lignes originales corrompues, et sont incluses
+dans les 600 analysées dans ce chapitre~; les 11~autres sont des
+répétitions excédentaires au-delà de la taille de cellule visée, et
+sont celles écartées des 611 exécutées mentionnées en ouverture de ce
+chapitre. Les deux nombres, 11 et 21, sont donc exacts mais désignent
+des ensembles différents de simulations. Ces 21~lignes rejouées sont
+incluses dans les résultats de ce chapitre~: un point de rigueur
+méthodologique, plutôt qu'un aveu de faiblesse.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

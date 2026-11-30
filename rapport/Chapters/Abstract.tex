@@ -1,0 +1,54 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+The VEP model this work builds on gives protesters a rich cognitive
+architecture (beliefs, emotions, contagion) where Epstein's (2002)
+founding model relied on a simple resentment threshold, but reduces
+police to a reactive agent with
+no internal state, which leaves out the active role that policing
+sociology attributes to law enforcement in the emergence of violence.
+This capstone project builds, within the VEP model (Rosenberger,
+Sabouret \& Saunier, 2025), a police model (\textbf{VEP-CLE}) symmetric
+to the protester's~:
+an officer's stress, anger and aggressiveness evolve according to an
+existing framework in social psychology, the \textit{General Aggression
+Model}, and an individual tipping threshold, specific to this work,
+determines
+whether the officer can make an arrest outside the chain of command,
+at the risk of arresting a peaceful protester. This wrongful arrest,
+witnessed by bystanders, closes a feedback loop~: the police
+then become a possible source of violence, rather than only a
+regulator. A line-by-line audit of the reference model also uncovered
+four implementation choices left undocumented by its founding article,
+here treated as fully-fledged experimental factors rather than
+arbitrarily resolved.
+
+VEP-CLE is evaluated over 600 GAMA simulations. After a step
+verifying consistency with the reference model (in particular, the
+collapse of violence in the absence of emotional contagion), the
+evaluation establishes three
+results specific to this work. The flow (the total number of agents who
+turned violent at least once) and the stock (the share of the crowd
+violent at the peak)
+respond to distinct factors~: a model without a real emotional dynamic
+can still correctly reproduce the reference article's stock indicator
+(the peak), without the underlying flow being faithful, the same
+contagion dynamic governing one without governing the other. The police
+dynamic
+produces a U-shaped violence curve~: too low a tipping threshold
+manufactures violence through repeated wrongful arrests, too high a
+threshold lets police abdicate their regulating role~; violence is
+minimal for an intermediate reactivity ($\bar\theta \approx 0.50$). An
+additional de-escalation mechanism, where a calm officer soothes nearby
+protesters, finally reduces violence by 10 to 16~\% without ever
+eliminating it. These simulation-based results do not constitute
+empirical validation and should not be read as a recommendation for
+real-world policing doctrine.
+
+\par\vspace*{\fill} % Moves keywords to the bottom of the page
+\textbf{\textit{Keywords:}} multi-agent simulation, emergence of
+violence, crowd policing, VEP model, BDI/BEN architecture, General
+Aggression Model, GAMA
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

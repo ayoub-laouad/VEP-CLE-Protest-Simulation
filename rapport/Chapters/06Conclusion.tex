@@ -1,0 +1,146 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Chapitre 6 (numerotation finale) -- Conclusion et perspectives.
+% Source : VEP-Police_BEN-Active/docs/08_resultats.md S6-7 (bilan et
+% limites, deja rediges dans le projet final, reformules en style
+% memoire) -- aucun chiffre reformule en adjectif, tout est deja
+% verifie au chapitre 5.
+% ===================================================================
+
+\subsection{Bilan des contributions}
+
+Ce PFE a construit \textbf{VEP-CLE}, une extension du modèle VEP
+\citep{Rosenberger2025} dotant le policier d'un état interne symétrique
+au manifestant, et a évalué ce modèle sur 600 simulations. Trois
+apports se dégagent, résumés au tableau~\ref{tab:bilan}.
+
+\textbf{Dans ce modèle, une police à état interne devient une source
+endogène de violence.} En réactivant le mécanisme \texttt{arrestation injuste~$\to$~colère}
+laissé inactif dans le code de référence (chapitre~4,
+section~\ref{sec:mp-derapage}), et en dotant le policier d'une agressivité $\alpha$ inspirée du
+\emph{General Aggression Model} et d'un seuil individuel de basculement
+$\theta_p$, ce travail ferme la boucle de rétroaction que \citet{Nassauer2019} et
+l'ESIM \citep{ReicherStott} décrivent sans la formaliser~: un dérapage
+policier, même isolé, peut engendrer par contagion la violence même
+qu'il visait à réprimer (chapitre~5, section~\ref{sec:exp-h1}). C'est une
+formalisation quantitative, dans un cadre de simulation, d'un mécanisme
+jusqu'ici documenté par l'observation de terrain seule.
+
+\textbf{Un minimum de violence est observé pour une réactivité
+policière intermédiaire.} Le résultat central de VEP-CLE, la
+courbe de violence en U du chapitre~5 (section~\ref{sec:exp-h2}), montre qu'un seuil de basculement trop bas
+\emph{fabrique} de la violence par arrestations indues répétées, tandis
+qu'un seuil trop haut laisse la police \emph{abdiquer}~: dans les deux
+cas la violence augmente, pour des raisons opposées, avec un minimum
+net à $\bar\theta \approx 0{,}50$. Ce résultat n'est pas déductible des
+équations~; il n'émerge que de la simulation, ce qui justifie a
+posteriori l'intérêt de la démarche de modélisation.
+
+\textbf{Recommandation méthodologique~: publier le flux à côté du
+stock.} Le chapitre~5 (section~\ref{sec:exp-flux-stock}) montre que le
+\texttt{ratio\_max\_violents} (l'indicateur unique de l'article de
+référence) répond à des facteurs différents de ceux qui gouvernent
+le nombre total d'agents devenus violents. Un modèle sans dynamique
+émotionnelle fonctionnelle peut afficher un stock correct sans qu'aucune
+véritable dynamique d'émergence ne soit à l'œuvre~: c'est le cas d'une
+version antérieure de VEP-CLE (chapitre~4, section~\ref{sec:mp-mecanismes}).
+Cette distinction entre flux et stock ne semble pas, à notre
+connaissance, avoir été formalisée en tant que telle dans les travaux
+de modélisation multi-agents de la violence civile examinés au
+chapitre~3~; il s'agit ici d'une observation propre à ce travail.
+Le phénomène qu'elle décrit, un indicateur agrégé pouvant rester
+correct sans que la dynamique sous-jacente qu'il est censé résumer
+soit fidèle, n'a toutefois aucune raison de se limiter au seul modèle
+VEP, et pourrait concerner d'autres modèles à base d'agents évalués
+sur un indicateur unique.
+
+\begin{table}[htbp]
+\centering
+\caption{Synthèse des trois apports et de leur portée}
+\label{tab:bilan}
+\begin{tabular}{p{5.0cm}p{7.6cm}}
+\toprule
+\textbf{Apport} & \textbf{Portée et limite associée} \\
+\midrule
+Police à état interne = source endogène de violence &
+mécanisme validé en simulation, sans confrontation à des cas réels
+(section~\ref{sec:concl-limites}) \\[0.4em]
+Minimum de violence observé selon le seuil (courbe en U, $\bar\theta \approx 0{,}50$) &
+mode PE balayé à un seul ratio policiers-manifestants, interaction
+$\bar\theta \times$ ratio non explorée \\[0.4em]
+Publier le flux à côté du stock (recommandation méthodologique) &
+6 à 12 réplications par cellule~: seuls des effets $d > 0{,}4$ sont
+détectables avec ce plan \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Limites}
+\label{sec:concl-limites}
+
+Cinq limites sont déclarées explicitement plutôt que passées sous
+silence, dans la continuité de la discipline méthodologique tenue au
+long de ce mémoire.
+
+Le plan expérimental repose sur \textbf{6 à 12 réplications par
+cellule}, une seule graine par réplication~: les effets rapportés au
+chapitre~5 ont tous $d > 0{,}4$ et $p < 0{,}01$, mais des effets plus
+fins que ceux-ci ne seraient pas détectables avec ce plan. Le
+\textbf{mode PE n'a été balayé qu'à un seul ratio} policiers-manifestants
+(20~policiers pour 200~manifestants, chapitre~5 section~\ref{sec:exp-contribution})~;
+l'interaction entre $\bar\theta$ et ce ratio reste à explorer. Le
+\textbf{mobilier urbain n'a pas été croisé avec le ratio} dans la
+campagne dédiée (chapitre~5, section~\ref{sec:exp-ratio})~: l'affirmation de l'article
+selon laquelle les objets destructibles augmentent la violence en
+défilé et la diminuent en nasse n'est donc pas testée directement par
+ce travail. \textbf{Quatre mécanismes d'implémentation non documentés}
+par l'article ont été rendus paramétrables plutôt que tranchés
+(chapitre~4, section~\ref{sec:mp-mecanismes})~; le chapitre~5 (section~\ref{sec:exp-flux-stock}) montre que ce
+choix n'est pas neutre, ce qui est un résultat en soi mais laisse ouvert
+lequel des deux réglages, texte ou code de référence, est le plus
+fidèle à l'intention des auteurs. Enfin, \textbf{un défaut
+d'implémentation a été trouvé tardivement} dans le code de ce PFE~: un
+opérateur à lambda imbriqué dans un ternaire GAML provoquait une
+exception Java qui interrompait silencieusement la simulation, et ne
+touchait que la cellule la plus violente du plan. Les 21~lignes
+concernées ont été rejouées après correction (chapitre~5, section~\ref{sec:exp-synthese-limites})~:
+un point de rigueur à assumer, pas à dissimuler.
+
+Une limite plus générale domine les précédentes~: \textbf{ce travail
+n'apporte aucune validation empirique}. Les résultats du chapitre~5
+proviennent exclusivement de simulations, calibrées sur un article de
+référence lui-même non confronté à des données de terrain à notre
+connaissance. La courbe en U et le seuil $\bar\theta \approx
+0{,}50$, où la violence observée est minimale, sont des résultats de modèle, pas des valeurs mesurées sur des
+forces de police réelles~: \textbf{ils ne doivent en aucun cas être lus
+comme une recommandation opérationnelle de doctrine de maintien de
+l'ordre.} Leur portée est scientifique, à savoir montrer qu'un mécanisme est
+possible et cohérent avec la littérature, non prescriptive.
+
+\subsection{Perspectives}
+\label{sec:concl-perspectives}
+
+Quatre directions prolongent directement ce travail, chacune répondant
+à une limite énoncée ci-dessus. \textbf{Croiser $\bar\theta$ et le
+ratio policiers-manifestants} testerait si le minimum de violence
+identifié au chapitre~5 se déplace selon la densité policière~: une police plus
+nombreuse peut-elle se permettre un seuil plus bas, ou l'effet est-il
+indépendant du ratio~? \textbf{Croiser le mobilier urbain avec le
+ratio} permettrait de tester directement l'affirmation de l'article sur
+l'effet contrasté du mobilier entre nasse et défilé, restée hors du
+protocole de ce PFE (section~\ref{sec:concl-limites}). \textbf{Une
+désescalade adaptative}, où le seuil d'activation de la posture
+d'apaisement (chapitre~4, section~\ref{sec:mp-desescalade}) évoluerait lui-même avec le
+contexte plutôt que de rester fixé à $0{,}5\,\theta_p$, prolongerait
+naturellement l'extension proposée ici, dont le chapitre~5
+(section~\ref{sec:exp-h3}) montre qu'elle module la violence sans l'annuler.
+Enfin, \textbf{confronter la
+courbe en U à des données de terrain}, par exemple via les travaux de
+\citet{FillieuleJobard2020} sur le maintien de l'ordre en France,
+constituerait le prolongement le plus direct à la limite centrale de ce
+travail~: l'absence de validation empirique.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}

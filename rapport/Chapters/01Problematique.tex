@@ -1,0 +1,124 @@
+\documentclass[../Main.tex]{subfiles}
+\begin{document}
+
+% ===================================================================
+% Chapitre 1 -- Problematique
+% Redige a partir de PASSATION_redaction_memoire.md (section 2) et
+% PROJET_PFE.md (section 2). Contenu stabilise, ne depend pas des
+% resultats experimentaux.
+% ===================================================================
+
+\subsection{Contexte~: la violence en manifestation}
+
+Comprendre comment une manifestation pacifique peut basculer dans la
+violence est une question difficile à traiter par la seule observation de
+terrain, tant les configurations d'interaction en cause (foule,
+forces de l'ordre, environnement urbain) sont nombreuses et changeantes.
+La modélisation à base d'agents (\emph{Agent-Based Modeling}, ABM) offre un
+cadre méthodologique adapté à ce type de phénomène~: elle permet de faire
+émerger une dynamique collective à partir de règles de comportement
+individuelles simples, puis d'observer par la simulation dans quelles
+conditions cette dynamique dégénère en violence. Le modèle fondateur de ce
+courant est celui d'\citet{Epstein2002}, qui fait basculer un manifestant
+de l'état pacifique à l'état violent lorsque son ressentiment perçu excède
+un seuil pondéré par le risque d'arrestation qu'il estime encourir. Ce
+modèle a depuis été repris et enrichi à de nombreuses reprises, notamment
+par \citet{Rosenberger2025} dans le modèle VEP (\emph{Violence Emergence in
+Protests}), qui constitue le point de départ de ce travail~: il dote les
+manifestants d'une architecture cognitive riche (croyances, désirs,
+émotions, personnalité) combinée à un déplacement de foule inspiré des
+règles de \citet{Reynolds1987}. C'est ce modèle VEP que ce PFE se propose
+d'étendre~; le chapitre~3 revient en détail sur les autres modèles
+issus de la même lignée et sur les raisons qui font de VEP le point de
+départ le plus pertinent pour ce travail.
+
+\subsection{La dissymétrie manifestants~/~forces de l'ordre}
+
+Dans le modèle VEP, comme dans la plupart des modèles issus de la lignée
+d'\citet{Epstein2002}, les manifestants bénéficient d'une dynamique
+cognitive détaillée~: ils basculent entre plusieurs états (pacifique,
+violent, retraite) en fonction de leur ressentiment, de leur aversion au
+risque et de la probabilité d'arrestation qu'ils perçoivent, et leurs
+émotions se propagent entre agents par contagion. Les forces de l'ordre,
+à l'inverse, y occupent un rôle purement réactif~: elles tiennent
+une formation, puis déclenchent mécaniquement des arrestations dès qu'un
+nombre suffisant de manifestants violents est perçu, sans disposer d'un
+état interne propre~: ni stress, ni colère, ni fatigue, ni contagion
+entre collègues.
+
+Cette dissymétrie de traitement pose un problème que la sociologie et la
+psychologie du maintien de l'ordre ont largement documenté. Pour
+\citet{Nassauer2016,Nassauer2019}, la violence en manifestation est un
+phénomène \emph{situationnel}~: elle émerge de configurations
+d'interaction particulières (perte de contrôle spatial, ruptures de
+routine) et non de la seule intention préalable de l'un des deux
+camps ; un policier peut, dans ce cadre, déclencher lui-même l'escalade
+par un comportement hors de proportion avec la menace réelle, y compris
+face à des manifestants pacifiques. \citet{Feld1970} identifiait déjà,
+dès 1970, plusieurs facteurs aggravants du côté policier, parmi lesquels
+le sentiment de mise en danger et la tendance à surestimer
+l'agressivité (perçue) des manifestants. Les doctrines de maintien de l'ordre
+elles-mêmes, qu'elles soient anglo-saxonnes
+\citep{DellaPortaReiter1998,DellaPorta2013} ou françaises
+\citep{FillieuleJobard2020}, distinguent des styles d'intervention allant
+de l'escalade à la désescalade, et non un comportement policier uniforme
+et purement réactif. Aucun de ces ressorts (stress, colère, doctrine
+d'intervention, dérapage individuel) n'est représenté dans le modèle VEP,
+ni, plus généralement, dans les modèles hérités
+d'\citet{Epstein2002} examinés dans le cadre de ce travail.
+
+\subsection{Objectifs du stage et contributions du PFE}
+
+Le sujet de stage proposé par le GREYC et le LITIS invite à combler cette
+lacune selon deux axes complémentaires. Le premier axe, qui constitue le
+cœur de ce PFE, porte sur le \textbf{comportement des forces de l'ordre}~:
+il s'agit de représenter explicitement les facteurs doctrinaires et
+individuels qui influencent l'apparition de violences du côté policier,
+en s'appuyant notamment sur les facteurs aggravants identifiés par
+\citet{Feld1970}. Le second axe, traité dans ce mémoire comme une
+perspective plutôt que comme une contribution stabilisée (cf.
+chapitre~6), porte sur la \textbf{dynamique des griefs}~: il s'agirait de
+faire évoluer le ressentiment $G$ des manifestants en fonction des
+comportements policiers qu'ils perçoivent, en s'inspirant du mécanisme de
+retour de légitimité proposé par \citet{Lemos2016}, qui ne distingue
+cependant pas les actes légitimes des actes illégitimes des forces de
+l'ordre.
+
+Concrètement, ce PFE poursuit quatre objectifs. Le premier est de
+concevoir un algorithme du policier \textbf{symétrique} à celui du
+manifestant~: un agent doté d'émotions, d'un seuil individuel de
+basculement, et de la capacité de produire lui-même de la violence en
+arrêtant un manifestant passif. Le second est d'ancrer chaque choix de
+modélisation dans la littérature en sciences humaines et sociales et en
+psychologie plutôt que de le fixer arbitrairement, afin que chaque
+paramètre du modèle repose sur une justification explicite et non sur
+un simple jugement~: observation empirique, ancrage dans la
+littérature, héritage du modèle de référence, ou hypothèse de
+modélisation assumée comme telle. Le
+troisième est d'intégrer cet algorithme au modèle VEP existant,
+implémenté sur la plateforme GAMA, en préservant la fidélité du modèle de
+référence là où l'extension n'est pas encore activée. Le quatrième est
+d'évaluer VEP-CLE par un plan d'expériences comparant le
+modèle de police d'origine, réactif, et VEP-CLE, dynamique et
+potentiellement générateur de violence.
+
+\subsection{Organisation du mémoire}
+
+La suite de ce mémoire suit le fil de cette démarche. Le chapitre~2
+présente les deux laboratoires d'accueil, le GREYC et le LITIS, ainsi que
+la manière dont leur co-encadrement éclaire ce sujet à l'interface de la
+décision multi-agents et de l'interaction homme-agent. Le chapitre~3
+approfondit l'état de l'art déjà esquissé ici~: il détaille les apports
+respectifs de la modélisation à base d'agents et des sciences humaines et
+sociales, présente la boîte à outils cognitive (plateforme GAMA,
+architectures BDI et BEN) mobilisée pour ce travail, et décrit le modèle
+de référence VEP dans le détail nécessaire pour comprendre l'extension
+proposée. Le chapitre~4 présente cette extension, VEP-CLE, l'algorithme du
+policier qui constitue la contribution centrale du stage. Le
+chapitre~5 évalue VEP-CLE sur 600~simulations et présente les
+résultats propres à ce travail. Le chapitre~6, enfin, dresse le bilan des
+contributions et ouvre des perspectives, dont celle du second axe du
+sujet, non traité dans ce mémoire faute de temps.
+
+\biblio % Needed for referencing to working when compiling individual subfiles - Do not remove
+\end{document}
